@@ -44,3 +44,41 @@
  .prebuilt-dialog { padding:20px; width:calc(100vw - 24px); max-height:calc(100dvh - 24px); }
  .prebuilt-grid,.prebuilt-dialog fieldset { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Catalog and builder: compact Shop working surfaces. */
+.prebuilt-page { padding-top:24px; padding-bottom:110px; }
+.prebuilt-heading { margin-bottom:18px; }
+.prebuilt-toolbar { margin:0 0 12px; padding:14px 16px; background:#e0ebf1; border:1px solid #b9ceda; border-radius:8px; align-items:end; gap:14px; }
+.prebuilt-toolbar label { align-items:flex-start; flex-direction:column; gap:6px; font-size:13px; font-weight:600; }
+.prebuilt-toolbar .prebuilt-search { flex:1; min-width:180px; }
+.prebuilt-toolbar input[type=search],.prebuilt-toolbar select { box-sizing:border-box; width:100%; min-height:42px; padding:9px 12px; border:1px solid #bac8d0; border-radius:6px; background:white; font:inherit; color:#26343d; }
+.prebuilt-toolbar label:has(input[type=checkbox]) { flex-direction:row; align-items:center; min-height:42px; font-weight:400; }
+#prebuilt-list { gap:14px; margin-top:12px; }
+.prebuilt-card { display:flex; flex-direction:column; flex-wrap:nowrap; gap:8px; padding:18px; border-top:1px solid #bdced8; box-shadow:none; }
+.prebuilt-kind { align-self:flex-start; background:#e6eff4; color:#315b70; border-radius:4px; padding:4px 7px; font-size:12px; font-weight:700; }
+.prebuilt-card h2 { font-size:18px; margin:2px 0; }
+.prebuilt-card p { margin:0; }
+.prebuilt-card .prebuilt-card-summary { font-size:17px; font-weight:700; color:#26343d; }
+.prebuilt-card-actions { display:flex; gap:8px; margin-top:auto; padding-top:8px; }
+.prebuilt-card-actions button:first-child { border-color:#93b3c5; color:#234c62; }
+.prebuilt-dialog { background:#fff; padding:22px; border-top-color:#68a7af; }
+.prebuilt-dialog h2 { margin-bottom:6px; }
+.prebuilt-dialog > p { margin:0 0 18px; }
+.prebuilt-dialog h3 { font-size:15px; margin:18px 0 10px; }
+.prebuilt-dialog .prebuilt-section-title { margin-top:0; }
+.prebuilt-grid { background:#eaf1f5; border:1px solid #c4d5df; padding:14px; border-radius:8px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.prebuilt-dialog input,.prebuilt-dialog select { font-size:14px; font-weight:400; min-height:42px; padding:9px 10px; }
+.prebuilt-dialog fieldset { margin:0 0 12px; background:#f6f7f7; padding:14px; grid-template-columns:repeat(3,minmax(0,1fr)); border-color:#d3dce1; }
+.prebuilt-dialog fieldset p { margin:0; align-self:center; font-size:13px; }
+.prebuilt-stock-tools { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; align-items:end; border-top:1px solid #d3dce1; padding-top:12px; }
+.prebuilt-stock-tools label { flex:1; min-width:180px; }
+.prebuilt-stock-results { flex-basis:100%; display:grid; gap:6px; }
+.prebuilt-stock-results:empty { display:none; }
+.prebuilt-pricing-help { margin-top:10px; color:#476577; font-size:13px; }
+.prebuilt-pricing-help summary { cursor:pointer; }
+.prebuilt-pricing-help p { margin:8px 0; }
+.prebuilt-editor-actions { position:sticky; bottom:-22px; background:#fff; border-top:1px solid #d3dce1; padding:12px 0; margin-top:12px; justify-content:flex-end; z-index:1; }
+.prebuilt-dialog .prebuilt-add,#prebuilt-new,.prebuilt-dialog .prebuilt-actions button[type=submit] { background:#d96326; border-color:#d96326; color:#fff; }
+.prebuilt-dialog .prebuilt-add:hover:not(:disabled),#prebuilt-new:hover:not(:disabled),.prebuilt-dialog .prebuilt-actions button[type=submit]:hover:not(:disabled) { background:#d45417; border-color:#d45417; }
+@media(max-width:800px) { .prebuilt-grid,.prebuilt-dialog fieldset { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .prebuilt-grid,.prebuilt-dialog fieldset { grid-template-columns:minmax(0,1fr); } .prebuilt-toolbar { align-items:stretch; } .prebuilt-toolbar label { flex:1 1 100%; } .prebuilt-editor-actions { bottom:-20px; } }
