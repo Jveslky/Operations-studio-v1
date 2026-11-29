@@ -29,7 +29,7 @@ for(const f of ['shop-ready-payment-drafts-20261015.sql','shop-inventory-foundat
 await db.exec(`update shops set default_taxable=true,default_tax_rate=6 where id='${A}';update members set role='owner' where user_id='${writer}';set role authenticated;`);
 
 const migration=read('shop-prebuilt-jobs-20261021.sql');
-await db.exec('reset role');await db.exec(migration);await db.exec(migration);const allocations=read('shop-prebuilt-allocations-20261021.sql');await db.exec(allocations);await db.exec(allocations);await db.exec('set role authenticated');
+await db.exec('reset role');await db.exec(migration);await db.exec(migration);const allocations=read('shop-prebuilt-allocations-20261021.sql');await db.exec(allocations);await db.exec(allocations);await db.exec(read('shop-prebuilt-direct-labor.sql'));await db.exec(read('shop-prebuilt-direct-labor.sql'));await db.exec('set role authenticated');
 const id=crypto.randomUUID(),request=crypto.randomUUID();
 const definition={name:'5 qt service',mode:'flat',base_price:89.95,base_labor:35,base_parts:54.95,expected_hours:.75,billable_hours:.5,labor_hours:.5,labor_pricing:'included',lines:[]};
 const args=[A,id,request,null,JSON.stringify(definition),false];
@@ -71,4 +71,15 @@ await one("update shop_repair_orders set status='Ready for Payment' where id=$1 
 const automatic=await one('select * from shop_invoices where repair_order_id=$1',[allocationRO.id]);assert.equal(Number(automatic.subtotal),239.95);assert.equal(Number(automatic.total),254.35);assert.equal(Number(automatic.fee_snapshot.laborTotal),150);assert.equal(Number(automatic.fee_snapshot.prebuiltLaborTotal),35);assert.equal(Number(automatic.fee_snapshot.partsTotal),54.95);assert.equal(Number(automatic.fee_snapshot.prebuiltPartsTotal),54.95);
 await db.exec('reset role');const sqlquote=await one('select shop_prebuilt_quote($1,150) q',[JSON.stringify({...definition,mode:'itemized'})]);assert.equal(Number(sqlquote.q.labor),75);assert.equal(Number(sqlquote.q.expectedHours),.75);
 await assert.rejects(one('select shop_prebuilt_quote($1,150)',[JSON.stringify({...definition,base_parts:40})]),/allocations/);
+const direct={...definition,name:'Tire repair',mode:'itemized',labor_basis:'fixed',labor_charge:15,labor_lines:[{description:'Repair labor',charge:15}],base_price:0,base_labor:0,base_parts:0,billable_hours:0,labor_hours:0,expected_hours:.5,lines:[{description:'Plug',quantity:1,included_quantity:0,pricing:'itemized',unit_price:10,extra_price:0,allowance:0}]};
+for(const rate of [0,150,300]){const got=(await one('select shop_prebuilt_quote($1,$2) q',[JSON.stringify(direct),rate])).q;assert.equal(Number(got.total),25);assert.equal(Number(got.laborHours),0);}
+await assert.rejects(one('select shop_prebuilt_quote($1,150)',[JSON.stringify({...direct,labor_charge:-1})]),/labor charge/);
+await db.exec('set role authenticated');await save([A,crypto.randomUUID(),crypto.randomUUID(),null,JSON.stringify(direct),false]);
+const directRO=await one("insert into shop_repair_orders(shop_id,customer_id,complaint,estimate_labor_rate,estimate_labor_hours) values($1,$2,'Direct tire repair',150,0) returning *",[A,writer]);
+const directJob={schema_version:2,instance_id:crypto.randomUUID(),definition:direct,quote:{rate:0,labor:15,parts:10,total:25},summary:'Tire repair'};
+const directSaved=await one('update shop_repair_orders set estimate_prebuilt_jobs=$1,estimate_parts_total=10,prebuilt_expected_updated_at=$2 where id=$3 returning *',[JSON.stringify([directJob]),directRO.updated_at,directRO.id]);
+assert.equal(Number(directSaved.estimate_prebuilt_labor_total),15);assert.equal(Number(directSaved.estimate_labor_hours),0);
+await one("update shop_repair_orders set status='Ready for Payment' where id=$1 returning *",[directRO.id]);
+const directInvoice=await one('select * from shop_invoices where repair_order_id=$1',[directRO.id]);assert.equal(Number(directInvoice.subtotal),25);assert.equal(Number(directInvoice.total),26.5);
+console.log('Direct labor SQL: rate independence, validation, catalog save, RO reconciliation and automatic invoice totals passed.');
 await db.close();console.log('Prebuilt database: rerunnable migration, exact retry, stale edits, input validation, writer read-only catalog and tenant isolation passed.');

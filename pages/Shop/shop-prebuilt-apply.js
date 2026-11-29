@@ -43,11 +43,11 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
  async function quoteJob(templateId){
   const latest=await window.trackRightSupabase.from('shop_prebuilt_jobs').select('*').eq('id',templateId).eq('shop_id',context.shopId).single();if(latest.error)throw latest.error;if(latest.data.archived)throw Error('Template is archived. Refresh the page.');
   const template=structuredClone(latest.data);
-  for(const l of template.definition.lines){if(!l.item_id)continue;const r=await window.trackRightSupabase.rpc('shop_inventory_directory',{p_shop:context.shopId,p_search:l.part_number||'',p_filter:'active',p_page:0,p_size:25});if(r.error)throw r.error;const item=r.data.rows.find(i=>i.id===l.item_id);if(!item)throw Error('A stocked part is unavailable. Update the template first.');Object.assign(l,{description:item.description,part_number:item.part_number,stock_unit:item.stock_unit,unit_price:Number(item.sale_price)});}
+  for(const l of template.definition.lines){if(!l.item_id)continue;const r=await window.trackRightSupabase.rpc('shop_inventory_directory',{p_shop:context.shopId,p_search:l.part_number||'',p_filter:'active',p_page:0,p_size:25});if(r.error)throw r.error;const item=r.data.rows.find(i=>i.id===l.item_id);if(!item)throw Error('A stocked part is unavailable. Update the template first.');Object.assign(l,{description:item.description,part_number:item.part_number,stock_unit:item.stock_unit});}
   const quote=window.shopPrebuiltPricing.quote(template.definition,Number(fields.rate.value||0));
   return {template,quote};
  }
- function addJob(template,q,extraPart,extraHours,nonStock){
+ function addJob(template,q,extraPart,extraLabor,nonStock){
   if(q.laborHours>0&&Number(fields.rate.value||0)<=0)throw Error('Enter the estimate labor rate before adding itemized labor.');
   if(q.lines.some(l=>l.item_id)&&!stockEditor)throw Error('Stock editor unavailable. No job added.');
   if(order.estimatePrebuiltJobs.length>=100)throw Error('At most 100 prebuilt instances per estimate.');
@@ -61,12 +61,12 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   if(extraPart)stockLines.push(extraPart);
   if(stockEditor)stockEditor.addLines(stockLines);
   fields.parts.value=(oldParts+q.parts+extraCharge+(nonStock?.total||0)).toFixed(2);
-  if(extraHours)fields.hours.value=String(Math.round((Number(fields.hours.value||0)+extraHours)*1000)/1000);
-  const summary=`${q.definition.name} (${q.definition.mode}): prebuilt labor $${q.labor.toFixed(2)}, prebuilt parts $${q.parts.toFixed(2)}, expected job time ${q.expectedHours} h; billable hours ${q.laborHours} h × $${q.rate.toFixed(2)}. ${q.lines.map(l=>`${l.part_number||l.description}: ${l.quantity} ${l.stock_unit||'units'}, charge $${l.charge.toFixed(2)}`).join('; ')}`;
+
+  const summary=`${q.definition.name} (${q.definition.mode}): prebuilt labor $${q.labor.toFixed(2)}, prebuilt parts $${q.parts.toFixed(2)}, expected job time ${q.expectedHours} h.${q.definition.labor_basis==='fixed'?' Direct package pricing.':` Legacy hourly labor: ${q.laborHours} h × $${q.rate.toFixed(2)}.`} ${q.definition.labor_lines?.map(l=>`${l.description}: $${Number(l.charge).toFixed(2)} labor`).join('; ')||''} ${q.lines.map(l=>`${l.part_number||l.description}: ${l.quantity} ${l.stock_unit||'units'}, charge $${l.charge.toFixed(2)}`).join('; ')}`;
   fields.notes.value=[fields.notes.value,summary,
    extraPart&&`Add-on part: ${extraPart.part_number} · ${extraPart.quantity} ${extraPart.stock_unit} · $${extraCharge.toFixed(2)}`,
    nonStock&&`Non-stock part: ${nonStock.description} · $${nonStock.total.toFixed(2)}`,
-   extraHours&&`Add-on labor: ${extraHours} h × $${q.rate.toFixed(2)}`].filter(Boolean).join('\n');
+   extraLabor&&`Add-on labor: $${extraLabor.toFixed(2)}`].filter(Boolean).join('\n');
   order.estimatePrebuiltJobs.push({schema_version:2,instance_id:crypto.randomUUID(),template_id:template.id,template_version:template.version,added_at:new Date().toISOString(),definition:q.definition,quote:q,summary});
   Object.assign(order,{estimatePrebuiltLaborTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).labor,estimatePrebuiltPartsTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).parts});
   renderJobs();changed();status.textContent='Job added. Save the repair order to keep it.';
@@ -79,7 +79,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   dialog.className='prebuilt-dialog ro-prebuilt-dialog';
   dialog.setAttribute('aria-label','Add prebuilt job');
   const heading=document.createElement('h2');heading.textContent='Add prebuilt job';
-  const info=document.createElement('p');info.textContent=`Current repair order${order.customer?' · '+order.customer:''} · Labor rate $${Number(fields.rate.value||0).toFixed(2)}/h`;
+  const info=document.createElement('p');info.textContent=`Current repair order${order.customer?' · '+order.customer:''} · Prebuilt prices are set separately from the shop labor rate`;
   const note=document.createElement('p');note.setAttribute('role','status');note.textContent='Loading active jobs…';
   const actions=document.createElement('div');actions.className='prebuilt-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';cancel.onclick=()=>dialog.close();
@@ -98,7 +98,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   }
   const partNumber=extraField('Stocked part number','text','');
   const quantity=extraField('Part quantity','number','1');quantity.min='0.001';quantity.step='0.001';
-  const hours=extraField('Additional labor hours','number','');hours.min='0';hours.step='0.1';
+  const laborCharge=extraField('Additional labor charge ($)','number','');laborCharge.min='0';laborCharge.step='0.01';
   const nonStockDescription=extraField('Non-stock part number or description','text','');
   nonStockDescription.maxLength=150;
   const nonStockPrice=extraField('Non-stock part total','number','');nonStockPrice.min='0';nonStockPrice.step='0.01';
@@ -148,14 +148,14 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    for(const [,category] of categoryButtons)category.disabled=true;
    note.textContent='Checking pricing and stocked parts…';
    try{
-    const {template,quote}=await quoteJob(id);
-    const extraHours=mode==='mixed'?Number(hours.value||0):0;
-    if(!Number.isFinite(extraHours)||extraHours<0||extraHours>9999999||Math.abs(extraHours*10-Math.round(extraHours*10))>0.00001)throw Error('Enter labor hours in tenths of an hour.');
-    if(extraHours&&quote.rate<=0)throw Error('Enter the estimate labor rate before adding labor.');
+    const {template,quote:baseQuote}=await quoteJob(id);let quote=baseQuote;
+    const extraLabor=mode==='mixed'?Number(laborCharge.value||0):0;
+    if(!Number.isFinite(extraLabor)||extraLabor<0||extraLabor>9999999||Math.abs(extraLabor*100-Math.round(extraLabor*100))>.00001)throw Error('Enter a valid labor charge with up to two decimals.');
+    if(extraLabor){const d={...quote.definition,mode:quote.definition.mode==='flat'?'mixed':quote.definition.mode,labor_basis:'fixed',labor_charge:Math.round((quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))+extraLabor)*100)/100,billable_hours:0,labor_hours:0};d.labor_lines=[...(quote.definition.labor_lines||[{description:'Included add-on labor',charge:quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))}]),{description:'Additional labor',charge:extraLabor}];quote=window.shopPrebuiltPricing.quote(d,0);}
     const extraPart=mode==='mixed'?await getExtraPart(partNumber.value.trim(),Number(quantity.value)):null;
     if(!dialog.open)return;
     const nonStock=mode==='mixed'?getNonStockPart():null;
-    addJob(template,quote,extraPart,extraHours,nonStock);
+    addJob(template,quote,extraPart,extraLabor,nonStock);
     dialog.close();section.scrollIntoView({block:'nearest'});
    }catch(e){if(dialog.open)note.textContent=e.message;}
    finally{

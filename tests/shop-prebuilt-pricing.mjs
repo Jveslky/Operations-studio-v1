@@ -21,3 +21,13 @@ const financialFunction=invoiceSource.slice(invoiceSource.indexOf('function getR
 const invoiceFinancials=vm.runInNewContext(financialFunction+';getRepairOrderFinancials');
 const invoice=invoiceFinancials({estimateLaborHours:1,estimateLaborRate:150,estimatePrebuiltLaborTotal:35,estimatePrebuiltPartsTotal:54.95,estimatePartsTotal:134.95});
 assert.equal(invoice.subtotal,319.95);assert.equal(invoice.taxableBase,319.95);assert.equal(invoice.laborTotal,150);assert.equal(invoice.prebuiltLaborTotal,35);assert.equal(invoice.partsTotal,134.95);assert.equal(invoice.prebuiltPartsTotal,54.95);
+const direct={...base,labor_basis:'fixed',labor_charge:15,labor_lines:[{description:'Repair labor',charge:15}],base_price:0,base_labor:0,base_parts:0,mode:'itemized',expected_hours:.5,lines:[{...filter,unit_price:10}]};
+assert.equal(quote(direct,0).total,25);assert.equal(quote(direct,150).total,25);assert.equal(quote({...direct,expected_hours:4},300).total,25);assert.equal(quote(direct,150).laborHours,0);
+assert.equal(quote({...base,mode:'mixed',labor_basis:'fixed',labor_charge:20},150).total,109.95);
+assert.throws(()=>quote({...direct,labor_charge:15.001},150),/labor charge/);assert.throws(()=>quote({...direct,labor_charge:-1},150),/labor charge/);
+console.log('Direct prebuilt labor: fixed dollars independent of shop rate and planned time, zero fabricated billed hours, mixed add-ons and money validation passed.');
+
+assert.throws(()=>quote({...direct,labor_lines:[{description:'Repair',charge:20}]},150),/do not match/);
+const imported={...base,name:'Mixed filter package',mode:'mixed',base_price:90,base_labor:40,base_parts:50,labor_basis:'fixed',labor_charge:0,base_snapshot:{parts:50,labor:40},lines:[{...filter,quantity:2,included_quantity:1,unit_price:15,extra_price:15},{...filter,description:'Add-on',quantity:1,pricing:'itemized',unit_price:25}]};
+const revised=window.shopPrebuiltPricing.allocatePackage(imported);assert.equal(quote(revised,150).parts,55);assert.equal(quote(revised,150).labor,75);assert.equal(quote(revised,150).total,130);assert.equal(imported.base_parts,50,'source remains unchanged');
+console.log('Imported base variation: $130 total = $55 parts + $75 labor from saved line prices, without changing the source.');

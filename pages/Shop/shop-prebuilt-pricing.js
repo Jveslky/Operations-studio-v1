@@ -9,6 +9,15 @@ function validate(input){
  d.billable_hours=number(d.billable_hours ?? (d.mode==='itemized'?d.labor_hours:0) ?? 0,'billable hours',3);
  d.base_labor=number(d.base_labor ?? 0,'prebuilt labor allocation');d.base_parts=number(d.base_parts ?? 0,'prebuilt parts allocation');
  if(d.mode!=='itemized'&&cents(d.base_labor+d.base_parts)!==d.base_price)throw Error('Prebuilt labor and parts allocations must add up to the package price.');
+ if('labor_basis' in d&&d.labor_basis!=='fixed')throw Error('Invalid prebuilt labor pricing.');
+ if(d.labor_basis==='fixed'){
+  d.labor_charge=number(d.labor_charge,'labor charge');
+  if(d.labor_lines!=null){
+   if(!Array.isArray(d.labor_lines)||d.labor_lines.length>50)throw Error('Use at most 50 labor lines.');
+   let total=0;d.labor_lines=d.labor_lines.map(l=>{if(!l.description?.trim()||l.description.length>500)throw Error('Describe each labor line.');const charge=number(l.charge,'labor line charge');total=cents(total+charge);return {...l,description:l.description.trim(),charge};});
+   if(total!==d.labor_charge)throw Error('Labor lines do not match the labor charge.');
+  }
+ }
  d.labor_hours=d.billable_hours;
  if(!['included','hours'].includes(d.labor_pricing))throw Error('Choose labor pricing.');
  if(!Array.isArray(d.lines)||d.lines.length>50)throw Error('Use at most 50 parts.');
@@ -20,7 +29,7 @@ function validate(input){
 }
 function quote(input,rate){
  const d=validate(input);rate=number(rate,'shop labor rate');
- const laborHours=d.mode==='itemized'||(d.mode==='mixed'&&d.labor_pricing==='hours')?d.billable_hours:0;
+ const laborHours=d.labor_basis==='fixed'?0:d.mode==='itemized'||(d.mode==='mixed'&&d.labor_pricing==='hours')?d.billable_hours:0;
  const packagePrice=d.mode==='itemized'?0:d.base_price;
  const lines=d.lines.map(l=>{
   const included=Math.min(l.quantity,l.included_quantity),extra=Math.max(0,l.quantity-l.included_quantity);
@@ -29,7 +38,7 @@ function quote(input,rate){
   return {...l,charge:cents(price)};
  });
  const extras=cents(lines.reduce((s,l)=>s+l.charge,0));
- const labor=cents((d.mode==='itemized'?0:d.base_labor)+laborHours*rate);
+ const labor=cents((d.mode==='itemized'?0:d.base_labor)+(d.labor_basis==='fixed'?d.labor_charge:laborHours*rate));
  const parts=cents((d.mode==='itemized'?0:d.base_parts)+extras);
  if(labor+parts>9999999)throw Error('Job price is too large.');
  return {definition:d,packagePrice,laborHours,expectedHours:d.expected_hours,rate,labor,parts,extras,lines,total:cents(labor+parts)};
@@ -39,11 +48,6 @@ function allocatePackage(input){
  const d=structuredClone(input);
  if(d.mode==='itemized')return {...d,base_price:0,base_labor:0,base_parts:0};
  const base=number(d.base_price,'package price');
- if(d.mode==='mixed'&&d.base_snapshot){
-  const parts=number(d.base_snapshot.parts,'copied base parts'),labor=number(d.base_snapshot.labor,'copied base labor');
-  if(cents(parts+labor)!==base)throw Error('Copied base price has changed. Load the base again or start without a base job.');
-  return {...d,base_parts:parts,base_labor:labor};
- }
  const parts=cents(d.lines.reduce((sum,l)=>{
   if(d.mode==='mixed'&&l.pricing==='itemized')return sum;
   const qty=Math.min(number(l.quantity,'part quantity',3),number(l.included_quantity,'included quantity',3));
