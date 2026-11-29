@@ -34,7 +34,21 @@ function quote(input,rate){
  if(labor+parts>9999999)throw Error('Job price is too large.');
  return {definition:d,packagePrice,laborHours,expectedHours:d.expected_hours,rate,labor,parts,extras,lines,total:cents(labor+parts)};
 }
+// Builder-only calculation. Saved estimates retain their reviewed allocations.
+function allocatePackage(input){
+ const d=structuredClone(input);
+ if(d.mode==='itemized')return {...d,base_price:0,base_labor:0,base_parts:0};
+ const base=number(d.base_price,'package price');
+ const parts=cents(d.lines.reduce((sum,l)=>{
+  if(d.mode==='mixed'&&l.pricing==='itemized')return sum;
+  const qty=Math.min(number(l.quantity,'part quantity',3),number(l.included_quantity,'included quantity',3));
+  const price=number(l.pricing==='difference'?l.allowance:l.unit_price,'included part selling price');
+  return sum+cents(qty*price);
+ },0));
+ if(parts>base)throw Error('Included parts exceed the package price. Increase the package price or adjust the included parts.');
+ return {...d,base_parts:parts,base_labor:cents(base-parts)};
+}
 function totals(jobs=[]){return jobs.filter(j=>j.schema_version===2).reduce((s,j)=>({labor:cents(s.labor+j.quote.labor),parts:cents(s.parts+j.quote.parts),expectedHours:Math.round((s.expectedHours+j.quote.expectedHours)*1000)/1000}),{labor:0,parts:0,expectedHours:0});}
 function revenue(fees={}){const prebuiltLabor=Number(fees.prebuiltLaborTotal||0),prebuiltParts=Number(fees.prebuiltPartsTotal||0),regularLabor=Number(fees.laborTotal||0),regularParts=cents(Number(fees.partsTotal||0)-prebuiltParts);return {regularLabor,prebuiltLabor,regularParts,prebuiltParts,totalLabor:cents(regularLabor+prebuiltLabor),totalParts:cents(regularParts+prebuiltParts)};}
-window.shopPrebuiltPricing={validate,quote,totals,revenue};
+window.shopPrebuiltPricing={validate,quote,allocatePackage,totals,revenue};
 })();
