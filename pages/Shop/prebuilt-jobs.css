@@ -120,3 +120,12 @@
 .prebuilt-dialog .prebuilt-remove-part { justify-self:start; min-height:34px; padding:7px 10px; font-size:12px; }
 
 .ro-prebuilt-total { padding:12px 14px; margin:14px 0; border:1px solid #b9ceda; border-radius:7px; background:#f2f6f8; color:#294b55 !important; font-weight:700; line-height:1.6; }
+
+.ro-addon-list { display:grid; gap:10px; grid-column:1/-1; }
+.prebuilt-dialog .ro-addon-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:12px; background:#f5f8f9; }
+.ro-addon-row legend { font-weight:700; }
+.ro-addon-row button { align-self:end; }
+.ro-addon-row label { min-width:0; }
+@media(max-width:520px){ .prebuilt-dialog .ro-addon-row { grid-template-columns:1fr; } }
+
+.ro-prebuilt-dialog > fieldset > .prebuilt-actions { grid-column:1/-1; justify-content:flex-start; flex-wrap:wrap; }

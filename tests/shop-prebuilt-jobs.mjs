@@ -82,4 +82,12 @@ assert.equal(Number(directSaved.estimate_prebuilt_labor_total),15);assert.equal(
 await one("update shop_repair_orders set status='Ready for Payment' where id=$1 returning *",[directRO.id]);
 const directInvoice=await one('select * from shop_invoices where repair_order_id=$1',[directRO.id]);assert.equal(Number(directInvoice.subtotal),25);assert.equal(Number(directInvoice.total),26.5);
 console.log('Direct labor SQL: rate independence, validation, catalog save, RO reconciliation and automatic invoice totals passed.');
+// Save/reload a quantity-adjusted mixed package with multiple labor entries.
+const multiDefinition={...direct,mode:'mixed',base_price:100,base_parts:80,base_labor:20,labor_charge:10,labor_lines:[{description:'Filter install',charge:5,estimated_hours:.1},{description:'Check belts',charge:5,estimated_hours:.2}],expected_hours:1.05,lines:[{description:'Oil',quantity:6,included_quantity:7,pricing:'included',unit_price:10,extra_price:10,allowance:0},{description:'Filter',quantity:2,included_quantity:1,pricing:'included',unit_price:10,extra_price:10,allowance:0}]};
+const multiRO=await one("insert into shop_repair_orders(shop_id,customer_id,complaint,estimate_labor_rate,estimate_labor_hours) values($1,$2,'Multi add-on QA',150,0) returning *",[A,writer]);
+const multiJob={schema_version:2,instance_id:crypto.randomUUID(),definition:multiDefinition,quote:{rate:0,labor:30,parts:90,total:120,expectedHours:1.05},summary:'Multi add-on QA'};
+await one('update shop_repair_orders set estimate_prebuilt_jobs=$1,estimate_parts_total=144,prebuilt_expected_updated_at=$2 where id=$3 returning *',[JSON.stringify([multiJob]),multiRO.updated_at,multiRO.id]);
+const reloaded=await one('select * from shop_repair_orders where id=$1',[multiRO.id]);
+assert.equal(Number(reloaded.estimate_prebuilt_labor_total),30);assert.equal(Number(reloaded.estimate_prebuilt_parts_total),90);assert.equal(Number(reloaded.estimate_parts_total),144);assert.equal(reloaded.estimate_prebuilt_jobs[0].definition.lines[0].quantity,6);assert.equal(reloaded.estimate_prebuilt_jobs[0].definition.labor_lines[1].description,'Check belts');assert.equal(Number(reloaded.estimate_prebuilt_jobs[0].quote.expectedHours),1.05);
+console.log('Saved estimate: reduced oil, increased filter, multiple described labor lines, combined planned time and regular add-on parts survive reload.');
 await db.close();console.log('Prebuilt database: rerunnable migration, exact retry, stale edits, input validation, writer read-only catalog and tenant isolation passed.');
