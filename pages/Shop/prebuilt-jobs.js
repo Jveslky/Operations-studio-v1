@@ -23,7 +23,7 @@ function render(){
  for(const t of matches){const d=t.definition,card=document.createElement('article');card.className='prebuilt-card';
  const badge=document.createElement('span');badge.className='prebuilt-kind';badge.textContent=({flat:'Flat package',mixed:'Mixed package',itemized:'Itemized job'})[d.mode]||d.mode;
  const h=document.createElement('h2');h.textContent=d.name;
- const summary=document.createElement('p');summary.className='prebuilt-card-summary';summary.textContent=d.mode==='itemized'?'Labor + parts':`${money(d.base_price)} base price`;
+ const summary=document.createElement('p');summary.className='prebuilt-card-summary';try{const quote=window.shopPrebuiltPricing.quote(d,0);summary.textContent=`${money(quote.total)}${quote.laborHours>0?' + legacy hourly labor':' before tax'}`;}catch{summary.textContent='Pricing needs review';}
  const meta=document.createElement('p');meta.textContent=`${d.lines.length} ${d.lines.length===1?'part':'parts'} · ${Number(d.expected_hours??d.labor_hours??0)} h planned${t.archived?' · Archived':''}`;
  card.append(badge,h,summary,meta);
  if(manage){const actions=document.createElement('div');actions.className='prebuilt-card-actions';const editButton=document.createElement('button');editButton.textContent='Edit job';editButton.onclick=()=>edit(t);const archive=document.createElement('button');archive.textContent=t.archived?'Restore':'Archive';archive.onclick=()=>{if(window.confirm(`${archive.textContent} ${d.name}? Existing jobs stay unchanged.`))save({p_shop:context.shopId,p_id:t.id,p_request:crypto.randomUUID(),p_expected:t.version,p_definition:d,p_archived:!t.archived});};actions.append(editButton,archive);card.append(actions);}list.append(card);
