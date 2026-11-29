@@ -54,12 +54,12 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
  const money=n=>Math.round(n*100)/100;
  function contributions(job){return [...(job.quote?.lines||job.definition?.lines||[]).filter(l=>l.item_id).map(l=>({...l,unit_price:0})),...(job.application?.extra_parts||[])];}
  function partValue(job){return Number(job.quote.parts)+(job.application?.extra_parts||[]).reduce((n,p)=>n+money(p.quantity*p.unit_price),0)+(job.application?.non_stock_parts||[]).reduce((n,p)=>n+p.total,0);}
- function detachNotes(job){const block=job.application?.notes_block||job.summary;if(!block)return;const i=fields.notes.value.indexOf(block);if(i>=0)fields.notes.value=(fields.notes.value.slice(0,i)+fields.notes.value.slice(i+block.length)).replace(/\n{3,}/g,'\n\n').trim();}
+ function detachNotes(job){const block=job.application?.notes_block||job.summary;if(!block)return;const i=fields.notes.value.indexOf(block);if(i>=0&&!job.application){const tail=fields.notes.value.slice(i+block.length).split('\n');let cursor=1;while(cursor<tail.length&&/^(Add-on part:|Non-stock part:|Add-on labor:)/.test(tail[cursor])){if(tail[cursor].startsWith('Add-on labor:'))tail.splice(cursor,1);else cursor++;}fields.notes.value=fields.notes.value.slice(0,i+block.length)+tail.join('\n');}if(i>=0)fields.notes.value=(fields.notes.value.slice(0,i)+fields.notes.value.slice(i+block.length)).replace(/\n{3,}/g,'\n\n').trim();}
  renderJobs();
  function updateTotals(){Object.assign(order,{estimatePrebuiltLaborTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).labor,estimatePrebuiltPartsTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).parts});renderJobs();changed();}
  function removeJob(job){
   if(pickerOpen)return;
-  if(!window.confirm('Remove '+job.definition.name+' from this estimate?'+(!job.application?' Earlier standalone add-ons remain as regular estimate entries.':'')))return;
+  if(!window.confirm('Remove '+job.definition.name+' from this estimate?'+(!job.application||job.application.unlinked_legacy_addons?' Earlier standalone add-ons remain as regular estimate entries.':'')))return;
   try{
    const old=Number(fields.parts.value||0),next=money(old-partValue(job));if(next<0)throw Error('Parts total was changed separately. Review it before removing the package.');
    const stock=contributions(job);if(stock.length&&!stockEditor?.replaceContributions)throw Error('Stock editor unavailable. No package removed.');
@@ -91,7 +91,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    ...nonStockParts.map(p=>`Non-stock part: ${p.description} · $${p.total.toFixed(2)}`),
    extraLabor&&`Add-on labor: $${extraLabor.toFixed(2)}`].filter(Boolean).join('\n');
   fields.notes.value=[fields.notes.value,notesBlock].filter(Boolean).join('\n');
-  const instance={schema_version:2,instance_id:editingJob?.instance_id||crypto.randomUUID(),template_id:template.id,template_version:template.version,added_at:editingJob?.added_at||new Date().toISOString(),definition:q.definition,quote:q,summary,application:{...application,extra_parts:extraParts,non_stock_parts:nonStockParts,notes_block:notesBlock}};
+  const instance={schema_version:2,instance_id:editingJob?.instance_id||crypto.randomUUID(),template_id:template.id,template_version:template.version,added_at:editingJob?.added_at||new Date().toISOString(),definition:q.definition,quote:q,summary,application:{...application,unlinked_legacy_addons:!!editingJob&&(!editingJob.application||!!editingJob.application.unlinked_legacy_addons),extra_parts:extraParts,non_stock_parts:nonStockParts,notes_block:notesBlock}};
   if(editingJob)order.estimatePrebuiltJobs.splice(order.estimatePrebuiltJobs.indexOf(editingJob),1,instance);else order.estimatePrebuiltJobs.push(instance);
   Object.assign(order,{estimatePrebuiltLaborTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).labor,estimatePrebuiltPartsTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).parts});
   renderJobs();changed();status.textContent=editingJob?'Package updated. Save the repair order to keep this change.':'Job added. Save the repair order to keep it.';
@@ -213,7 +213,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
     }
     if(sequence!==previewSequence)return;
     const parts=Math.round((q.parts+extraParts.reduce((sum,p)=>sum+Math.round(p.quantity*p.unit_price*100)/100,0)+extras.nonStockParts.reduce((sum,p)=>sum+p.total,0))*100)/100,total=Math.round((q.labor+parts)*100)/100;
-    quantityTotal.textContent=`Total to add: $${total.toFixed(2)} before tax · parts $${parts.toFixed(2)} · labor $${q.labor.toFixed(2)} · planned time ${q.expectedHours} h`;add.disabled=false;
+    quantityTotal.textContent=`${editingJob?'Package total':'Total to add'}: $${total.toFixed(2)} before tax · parts $${parts.toFixed(2)} · labor $${q.labor.toFixed(2)} · planned time ${q.expectedHours} h`;add.disabled=false;
    }catch(e){if(sequence===previewSequence){quantityTotal.textContent=e.message;add.disabled=true;}}
   }
   const quantityTotal=document.createElement('p');quantityTotal.className='ro-prebuilt-total';quantityTotal.setAttribute('role','status');
@@ -278,7 +278,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
     for(const p of editingJob.application?.extra_parts||[])addonRow('stock',{number:p.part_number,quantity:p.quantity});
     for(const p of editingJob.application?.non_stock_parts||[])addonRow('nonstock',{description:p.description,total:p.total});
     for(const l of labor)addonRow('labor',{description:l.description,charge:l.charge,time:l.estimated_hours||0});
-    if(!editingJob.application)note.textContent='Editing this saved package. Earlier standalone part add-ons remain regular estimate entries.';
+    if(!editingJob.application||editingJob.application.unlinked_legacy_addons)note.textContent='Editing this saved package. Earlier standalone part add-ons remain regular estimate entries.';
     previewQuantities();return;
    }
    loaded=await load();
