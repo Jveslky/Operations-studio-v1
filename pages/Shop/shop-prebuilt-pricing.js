@@ -14,16 +14,18 @@ function validate(input){
   d.labor_charge=number(d.labor_charge,'labor charge');
   if(d.labor_lines!=null){
    if(!Array.isArray(d.labor_lines)||d.labor_lines.length>50)throw Error('Use at most 50 labor lines.');
-   let total=0;d.labor_lines=d.labor_lines.map(l=>{if(!l.description?.trim()||l.description.length>500)throw Error('Describe each labor line.');const charge=number(l.charge,'labor line charge');total=cents(total+charge);return {...l,description:l.description.trim(),charge};});
+   let total=0;d.labor_lines=d.labor_lines.map(l=>{if(!l.description?.trim()||l.description.length>500)throw Error('Describe each labor line.');const charge=number(l.charge,'labor line charge');if(l.estimated_hours!=null)number(l.estimated_hours,'additional estimated time',3);total=cents(total+charge);return {...l,description:l.description.trim(),charge};});
    if(total!==d.labor_charge)throw Error('Labor lines do not match the labor charge.');
   }
  }
+ if(d.base_expected_hours!=null)number(d.base_expected_hours,'base estimated time',3);
  d.labor_hours=d.billable_hours;
  if(!['included','hours'].includes(d.labor_pricing))throw Error('Choose labor pricing.');
  if(!Array.isArray(d.lines)||d.lines.length>50)throw Error('Use at most 50 parts.');
  d.lines=d.lines.map(l=>{
   if(!l.description?.trim()||l.description.length>500||!['included','difference','itemized'].includes(l.pricing))throw Error('Describe each part and choose its pricing.');
   const r={...l};for(const k of ['unit_price','allowance','extra_price'])r[k]=number(l[k],k);for(const k of ['quantity','included_quantity'])r[k]=number(l[k],k,3);
+  if(r.estimated_unit_cost!=null)r.estimated_unit_cost=number(r.estimated_unit_cost,'estimated unit cost',4);
   if(!r.quantity)throw Error('Part quantity must be positive.');return r;
  });return d;
 }

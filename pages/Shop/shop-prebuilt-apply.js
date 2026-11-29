@@ -102,6 +102,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   const nonStockDescription=extraField('Non-stock part number or description','text','');
   nonStockDescription.maxLength=150;
   const nonStockPrice=extraField('Non-stock part total','number','');nonStockPrice.min='0';nonStockPrice.step='0.01';
+  const laborTime=extraField('Additional estimated time (hours)','number','');laborTime.min='0';laborTime.step='0.001';
   function getNonStockPart(){
    const description=nonStockDescription.value.trim();
    const price=nonStockPrice.value;
@@ -178,7 +179,8 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
     const {template,quote:baseQuote}=await quoteJob(id,adjustedDefinition);let quote=baseQuote;
     const extraLabor=mode==='mixed'?Number(laborCharge.value||0):0;
     if(!Number.isFinite(extraLabor)||extraLabor<0||extraLabor>9999999||Math.abs(extraLabor*100-Math.round(extraLabor*100))>.00001)throw Error('Enter a valid labor charge with up to two decimals.');
-    if(extraLabor){const d={...quote.definition,mode:quote.definition.mode==='flat'?'mixed':quote.definition.mode,labor_basis:'fixed',labor_charge:Math.round((quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))+extraLabor)*100)/100,billable_hours:0,labor_hours:0};d.labor_lines=[...(quote.definition.labor_lines||[{description:'Included add-on labor',charge:quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))}]),{description:'Additional labor',charge:extraLabor}];quote=window.shopPrebuiltPricing.quote(d,0);}
+    const extraTime=mode==='mixed'?Number(laborTime.value||0):0;if(!Number.isFinite(extraTime)||extraTime<0||extraTime>9999999||Math.abs(extraTime*1000-Math.round(extraTime*1000))>.00001)throw Error('Enter valid additional estimated time with up to three decimals.');
+    if(extraLabor||extraTime){const d={...quote.definition,mode:quote.definition.mode==='flat'?'mixed':quote.definition.mode,labor_basis:'fixed',labor_charge:Math.round((quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))+extraLabor)*100)/100,billable_hours:0,labor_hours:0,expected_hours:Math.round((Number(quote.definition.expected_hours)+extraTime)*1000)/1000};d.labor_lines=[...(quote.definition.labor_lines||[{description:'Included add-on labor',charge:quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))}]),{description:'Additional labor',charge:extraLabor,estimated_hours:extraTime}];quote=window.shopPrebuiltPricing.quote(d,0);}
     const extraPart=mode==='mixed'?await getExtraPart(partNumber.value.trim(),Number(quantity.value)):null;
     if(!dialog.open)return;
     const nonStock=mode==='mixed'?getNonStockPart():null;

@@ -113,3 +113,8 @@
 .ro-prebuilt-quantity-line label { flex:1; min-width:160px; }
 .ro-prebuilt-quantity-line input { max-width:160px; }
 .ro-prebuilt-quantity-line small { flex:1; min-width:160px; padding-bottom:10px; color:#476577; }
+.prebuilt-stock-help { grid-column:1/-1; font-size:13px; color:#476577; }
+.prebuilt-stock-help summary { cursor:pointer; padding:3px 0; }
+.prebuilt-stock-help .prebuilt-stock-tools { border:0; padding-top:8px; }
+.prebuilt-dialog fieldset { gap:10px 12px; padding:12px; }
+.prebuilt-dialog .prebuilt-remove-part { justify-self:start; min-height:34px; padding:7px 10px; font-size:12px; }

@@ -55,3 +55,13 @@ toggle.checked=true;toggle.onchange();assert.equal(input('Additional unit price 
 input('Quantity included').value='2';input('Additional unit price ($)').value='10';button('Calculate review').onclick();
 all().find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});const built=await building;assert.equal(built.definition.lines[0].quantity,2);assert.equal(built.definition.lines[0].included_quantity,2);assert.equal(built.definition.lines[0].extra_price,10);
 console.log('Builder quantities: included baseline, additional-unit toggle and saved extra-unit rule passed.');
+body.children=[];
+const timed={...structuredClone(job),mode:'mixed',labor_basis:'fixed',labor_charge:5,labor_lines:[{description:'Install air filter',charge:5,estimated_hours:.1}],base_expected_hours:.75,expected_hours:.85,lines:job.lines.map(l=>({...l,estimated_unit_cost:35}))};
+const planning=window.shopPrebuiltEditor.edit({definition:timed},{shopId:'qa',rate:0});
+assert.equal(input('Base estimated time (hours)').value,.75);
+let preview=all().find(n=>n.className==='prebuilt-allocation');assert.match(flatten(preview),/Total planned time 0.85 h/);assert.match(flatten(preview),/Estimated parts cost \$70.00/);
+input('Estimated cost per unit ($)').value='';all().find(n=>n.tagName==='FORM').oninput();assert.match(flatten(preview),/missing cost/);
+input('Estimated cost per unit ($)').value='0';all().find(n=>n.tagName==='FORM').oninput();assert.match(flatten(preview),/Estimated parts cost \$0.00/);
+input('Estimated cost per unit ($)').value='35';button('Calculate review').onclick();all().find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});const planned=await planning;assert.equal(planned.expectedHours,.85);assert.equal(planned.total,205);assert.equal(planned.definition.lines[0].estimated_unit_cost,35);
+body.children=[];const reopening=window.shopPrebuiltEditor.edit({definition:planned.definition},{shopId:'qa',rate:0});button('Calculate review').onclick();all().find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});assert.equal((await reopening).expectedHours,.85,'reopening does not add labor time twice');
+console.log('Planning/costs: base .75 + additional .10 = .85, no price change, manual non-stock costs, unknown versus zero, save and reopen passed.');
