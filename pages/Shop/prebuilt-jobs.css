@@ -88,3 +88,15 @@
 .prebuilt-dialog [hidden] { display:none !important; }
 .prebuilt-dialog .prebuilt-mode-hint { font-size:13px; margin:10px 0; }
 .prebuilt-dialog .prebuilt-allocation { padding:10px 12px; margin:10px 0; background:#f3f6f7; border:1px solid #d3dce1; border-radius:6px; font-size:13px; color:#294b55; }
+.prebuilt-base-picker { display:flex; gap:10px; flex-wrap:wrap; align-items:end; background:#f3f6f7; border:1px solid #c4d5df; border-radius:8px; padding:12px; margin-bottom:16px; }
+.prebuilt-base-picker label { flex:1; min-width:180px; }
+.prebuilt-base-note { flex-basis:100%; margin:0 !important; font-size:12px !important; }
+.prebuilt-dialog .prebuilt-allocation { padding:14px; }
+.prebuilt-revenue-title { font-size:12px; color:#526773; }
+.prebuilt-revenue-total { display:block; font-size:22px; margin:6px 0 10px; }
+.prebuilt-revenue-bar { display:flex; height:16px; overflow:hidden; border-radius:5px; background:#dbe3e7; margin-bottom:10px; }
+.prebuilt-revenue-bar .parts { background:#4f89b0; }
+.prebuilt-revenue-bar .labor { background:#d96326; }
+.prebuilt-allocation > div:not(.prebuilt-revenue-title):not(.prebuilt-revenue-bar) { display:flex; justify-content:space-between; gap:12px; padding:4px 0; }
+.prebuilt-allocation strong { text-align:right; }
+.prebuilt-allocation small { display:block; margin-top:8px; font-size:11px; color:#657177; }

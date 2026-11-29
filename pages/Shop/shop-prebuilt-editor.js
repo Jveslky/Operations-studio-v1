@@ -2,7 +2,7 @@
 'use strict';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 function field(host,label,value,type='text'){const l=el('label',label),i=el('input');i.type=type;i.value=value??'';if(type==='number'){i.min=0;i.step='0.001';}l.append(i);host.append(l);return i;}
-async function edit(template,{shopId,rate,readOnly=false}){
+async function edit(template,{shopId,rate,readOnly=false,catalog=[]}){
  const data=structuredClone(template.definition),dialog=el('dialog');dialog.className='prebuilt-dialog';
  dialog.append(el('h2',readOnly?'Review prebuilt job':template.version?'Edit prebuilt job':'Create prebuilt job'),el('p',readOnly?'Adjust quantities and parts for this estimate. Prices are before tax.':'Build a reusable package for your shop. Existing estimates keep their own copy.'));
  const form=el('form'),grid=el('div');grid.className='prebuilt-grid';form.append(grid);dialog.append(form);
@@ -10,13 +10,17 @@ async function edit(template,{shopId,rate,readOnly=false}){
  const modes=el('div');modes.className='prebuilt-mode-switch';modes.setAttribute('role','group');modes.setAttribute('aria-label','Pricing mode');form.prepend(modes);
  const mode={value:data.mode},modeButtons=[];
  for(const [value,title] of [['flat','Flat'],['mixed','Mixed'],['itemized','Itemized']]){const button=el('button',title);button.type='button';button.onclick=()=>{mode.value=value;updateVisibility();invalidate();};modes.append(button);modeButtons.push({button,value});}
+ const basePicker=el('div');basePicker.className='prebuilt-base-picker';const baseLabel=el('label','Start from an existing prebuilt'),baseSelect=el('select'),empty=el('option','Choose a base job');empty.value='';baseSelect.append(empty);
+ for(const job of catalog){const option=el('option',job.definition.name);option.value=job.id;baseSelect.append(option);}baseLabel.append(baseSelect);const loadBase=el('button','Use base job');loadBase.type='button';basePicker.append(baseLabel,loadBase);modes.after(basePicker);
+ let baseSnapshot=data.base_snapshot?structuredClone(data.base_snapshot):null;
+ const baseNote=el('p');baseNote.className='prebuilt-base-note';basePicker.append(baseNote);
  const name=field(grid,'Job name',data.name);
  const base=field(grid,'Package price ($)',data.base_price,'number'),expected=field(grid,'Estimated labor time (hours)',data.expected_hours ?? data.labor_hours ?? 0,'number'),hours=field(grid,'Billable labor time (hours)',data.billable_hours ?? (data.mode==='itemized'?data.labor_hours:0) ?? 0,'number');
  const laborLabel=el('label','Additional labor'),labor=el('select');for(const [v,t] of [['included','None — included in package'],['hours','Add billable hours × RO labor rate']]){const o=el('option',t);o.value=v;labor.append(o);}labor.value=data.labor_pricing;laborLabel.append(labor);grid.append(laborLabel);
  const modeHint=el('p');modeHint.className='prebuilt-mode-hint';form.append(modeHint);
- const allocation=el('p');allocation.className='prebuilt-allocation';allocation.setAttribute('role','status');form.append(allocation);
+ const allocation=el('section');allocation.className='prebuilt-allocation';allocation.setAttribute('role','status');form.append(allocation);
  const help=el('details'),helpTitle=el('summary','Pricing & time guidance');help.append(helpTitle,el('p','Estimated time is for planning. Flat and mixed packages use included parts selling values to calculate their parts portion; the remainder is labor. Itemized jobs and mixed labor add-ons use the RO labor rate. No actual time worked is recorded here.'));help.className='prebuilt-pricing-help';form.append(help);
- const rows=el('div'),state=[];form.append(el('h3','Parts & materials'),rows);
+ const rows=el('div'),state=[],costs=new Map();form.append(el('h3','Parts & materials'),rows);
  function row(value){
   const l={...value},box=el('fieldset'),head=el('legend','Part / material');box.append(head);rows.append(box);
   const desc=field(box,'Description',l.description),qty=field(box,'Actual quantity',l.quantity,'number'),included=field(box,'Quantity included in package',l.included_quantity,'number');
@@ -25,23 +29,49 @@ async function edit(template,{shopId,rate,readOnly=false}){
   const identity=el('p',l.item_id?`Stocked: ${l.part_number} · ${l.stock_unit}`:'Non-stocked part / material');box.append(identity);
   const stock=el('div');stock.className='prebuilt-stock-tools';box.append(stock);const search=field(stock,'Find / substitute stocked part','','search'),find=el('button','Search stock'),results=el('div');find.type='button';stock.append(find,results);results.className='prebuilt-stock-results';
   find.onclick=async()=>{find.disabled=true;results.replaceChildren();try{const r=await window.trackRightSupabase.rpc('shop_inventory_directory',{p_shop:shopId,p_search:search.value,p_filter:'active',p_page:0,p_size:25});if(r.error)throw r.error;
-   for(const item of r.data.rows){const b=el('button',`${item.part_number} · ${item.description} · available ${item.available}`);b.type='button';b.onclick=()=>{Object.assign(l,{item_id:item.id,part_number:item.part_number,stock_unit:item.stock_unit});desc.value=item.description;price.value=item.sale_price;identity.textContent=`Stocked: ${item.part_number} · ${item.stock_unit}`;results.replaceChildren();};results.append(b);}
+   for(const item of r.data.rows){const b=el('button',`${item.part_number} · ${item.description} · available ${item.available}`);b.type='button';b.onclick=()=>{Object.assign(l,{item_id:item.id,part_number:item.part_number,stock_unit:item.stock_unit});desc.value=item.description;price.value=item.sale_price;costs.set(item.id,item.last_unit_cost);identity.textContent=`Stocked: ${item.part_number} · ${item.stock_unit}`;results.replaceChildren();invalidate();};results.append(b);}
   }catch(e){status.textContent=e.message;}finally{find.disabled=false;}};
   const unlink=el('button','Use as non-stocked'),remove=el('button','Remove part');unlink.type=remove.type='button';stock.append(unlink,remove);unlink.onclick=()=>{l.item_id=null;l.part_number='';l.stock_unit='each';identity.textContent='Non-stocked part / material';};
   const entry={box,visibility:()=>{const itemized=mode.value==='itemized',difference=pricing.value==='difference';included.parentElement.hidden=itemized;label.hidden=mode.value!=='mixed';allowance.parentElement.hidden=itemized||!difference;extra.parentElement.hidden=itemized||pricing.value==='itemized';},read:()=>({...l,description:desc.value.trim(),quantity:qty.value,included_quantity:included.value,pricing:mode.value==='itemized'?'itemized':pricing.value,unit_price:price.value,allowance:allowance.value,extra_price:extra.value})};state.push(entry);entry.visibility();pricing.onchange=()=>{entry.visibility();invalidate();};remove.onclick=()=>{state.splice(state.indexOf(entry),1);box.remove();invalidate();};
  }
- data.lines.forEach(row);const add=el('button','Add part / material');add.className='prebuilt-add';add.type='button';add.onclick=()=>{row({description:'',quantity:1,included_quantity:1,pricing:'included',unit_price:0,allowance:0,extra_price:0,item_id:null,stock_unit:'each'});invalidate();};form.append(add);
+ data.lines.forEach(row);const add=el('button','Add part / material');add.className='prebuilt-add';add.type='button';add.onclick=()=>{row({description:'',quantity:1,included_quantity:mode.value==='flat'?1:0,pricing:mode.value==='flat'?'included':'itemized',unit_price:0,allowance:0,extra_price:0,item_id:null,stock_unit:'each'});invalidate();};form.append(add);
  const status=el('p');status.setAttribute('role','status');form.append(status);const actions=el('div');actions.className='prebuilt-actions prebuilt-editor-actions';const review=el('button','Calculate review'),accept=el('button',readOnly?'Add to estimate':'Save template'),cancel=el('button','Cancel');review.type=cancel.type='button';accept.type='submit';accept.disabled=true;actions.append(review,accept,cancel);form.append(actions);
- let approved=null;const raw=()=>({name:name.value.trim(),mode:mode.value,base_price:base.value,labor_hours:hours.value,billable_hours:hours.value,expected_hours:expected.value,base_labor:0,base_parts:0,labor_pricing:labor.value,lines:state.map(e=>e.read())});
+ let approved=null;const raw=()=>({name:name.value.trim(),mode:mode.value,base_snapshot:mode.value==='mixed'?baseSnapshot:null,base_price:base.value,labor_hours:hours.value,billable_hours:hours.value,expected_hours:expected.value,base_labor:0,base_parts:0,labor_pricing:labor.value,lines:state.map(e=>e.read())});
  const read=()=>window.shopPrebuiltPricing.allocatePackage(raw());
  function invalidate(){approved=null;accept.disabled=true;status.textContent='';updateAllocation();}
+ const money=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD'});
+ function metric(host,label,value){const line=el('div'),title=el('span',label),amount=el('strong',value);line.append(title,amount);host.append(line);}
  function updateAllocation(){
-  if(mode.value==='itemized'){allocation.hidden=true;return;}allocation.hidden=false;
-  try{const d=read();allocation.textContent=`Package split: $${Number(d.base_parts).toFixed(2)} parts + $${Number(d.base_labor).toFixed(2)} labor = $${Number(d.base_price).toFixed(2)} before tax. Add-ons are priced separately.`;}
-  catch(e){allocation.textContent=e.message;}
+  allocation.hidden=false;allocation.replaceChildren();
+  try{
+   const d=read(),q=window.shopPrebuiltPricing.quote(d,readOnly?rate:0),hourly=!readOnly&&q.laborHours>0;
+   const title=el('div',hourly?'Revenue preview · hourly labor added on the RO':'Revenue preview · before tax');title.className='prebuilt-revenue-title';allocation.append(title);
+   const total=el('strong',`${money(q.total)}${hourly?` + ${q.laborHours} h × RO rate`:''}`);total.className='prebuilt-revenue-total';allocation.append(total);
+   const bar=el('div');bar.className='prebuilt-revenue-bar';bar.setAttribute('aria-hidden','true');
+   for(const [value,kind] of [[q.parts,'parts'],[q.labor,'labor']]){const segment=el('span');segment.className=kind;segment.style.width=`${q.total>0?value/q.total*100:0}%`;bar.append(segment);}allocation.append(bar);
+   metric(allocation,'Parts revenue',money(q.parts));metric(allocation,'Labor revenue',`${money(q.labor)}${hourly?' + hourly labor':''}`);
+   let cost=0,missing=0;for(const line of d.lines){const unit=line.item_id?costs.get(line.item_id):null;if(unit==null||unit===''||!Number.isFinite(Number(unit)))missing++;else cost+=Number(unit)*Number(line.quantity);}
+   metric(allocation,'Estimated parts cost',missing?`Unavailable · ${missing} ${missing===1?'line':'lines'} missing cost`:money(cost));
+   metric(allocation,'Revenue less parts cost',missing?'Unavailable':`${money(q.total-cost)}${hourly?' + hourly labor':''}`);
+   metric(allocation,'Estimated job time',`${Number(d.expected_hours)} h`);
+   metric(allocation,'Labor revenue / planned hour',Number(d.expected_hours)>0?`${money(q.labor/Number(d.expected_hours))}/h${hourly?' + hourly labor':''}`:'Set estimated time');
+   allocation.append(el('small','Costs use latest recorded receipts where available. Excludes technician labor, overhead and taxes.'));
+  }catch(e){allocation.append(el('p',e.message));}
  }
+ async function refreshCosts(){
+  const lines=state.map(e=>e.read());await Promise.all(lines.filter(l=>l.item_id&&l.part_number&&!costs.has(l.item_id)).map(async l=>{costs.set(l.item_id,null);try{const result=await window.trackRightSupabase.rpc('shop_inventory_directory',{p_shop:shopId,p_search:l.part_number,p_filter:'all',p_page:0,p_size:25});if(result.error)throw result.error;const item=result.data.rows.find(item=>item.id===l.item_id);if(item)costs.set(l.item_id,item.last_unit_cost);}catch{costs.delete(l.item_id);}}));
+  if(dialog.open)updateAllocation();
+ }
+ loadBase.onclick=()=>{
+  const job=catalog.find(j=>j.id===baseSelect.value);if(!job){status.textContent='Choose a base job first.';return;}
+  if(state.length&&!window.confirm('Replace the current parts and pricing with a copy of this base job?'))return;
+  const copy=structuredClone(job.definition);if(copy.mode==='itemized'){copy.base_price=copy.base_parts=copy.base_labor=0;copy.labor_pricing='hours';copy.lines=copy.lines.map(line=>({...line,pricing:'itemized'}));}baseSnapshot={name:copy.name,price:Number(copy.base_price),parts:Number(copy.base_parts||0),labor:Number(copy.base_labor||0)};
+  base.value=copy.base_price;expected.value=copy.expected_hours??copy.labor_hours??0;hours.value=mode.value==='mixed'&&!(copy.mode==='itemized'||(copy.mode==='mixed'&&copy.labor_pricing==='hours'))?0:(copy.billable_hours??copy.labor_hours??0);labor.value=copy.labor_pricing||'included';
+  if(!name.value.trim())name.value=`${copy.name} + add-ons`;
+  state.length=0;rows.replaceChildren();copy.lines.forEach(row);updateVisibility();invalidate();refreshCosts();
+ };
  function updateVisibility(){
-  const itemized=mode.value==='itemized';base.parentElement.hidden=itemized;laborLabel.hidden=mode.value!=='mixed';
+  const itemized=mode.value==='itemized';basePicker.hidden=mode.value==='flat';baseNote.textContent=baseSnapshot?`Copied from ${baseSnapshot.name}. This job is independent of the original.`:'Loads an independent copy of its parts, time and pricing.';base.readOnly=mode.value==='mixed'&&!!baseSnapshot;base.parentElement.hidden=itemized;laborLabel.hidden=mode.value!=='mixed';
   // Flat hours describe the included work; they never add an hourly charge.
   hours.parentElement.hidden=mode.value==='mixed'&&labor.value!=='hours';
   modeHint.textContent=({flat:'One package price. Billable time describes included labor and does not add a charge.',mixed:'A base package with optional part charges and additional hourly labor.',itemized:'Parts at selling price plus billable hours × the RO labor rate. The final total is calculated on the RO.'})[mode.value];
@@ -53,7 +83,7 @@ async function edit(template,{shopId,rate,readOnly=false}){
  // Button-driven structural / stock changes also invalidate a prior review.
  form.addEventListener('click',e=>{if(e.target.tagName==='BUTTON'&&e.target!==review&&e.target!==accept){invalidate();}});
  review.onclick=()=>{try{approved=window.shopPrebuiltPricing.quote(read(),rate);status.textContent=!readOnly&&approved.laborHours>0?`Parts $${approved.parts.toFixed(2)} + included labor $${Number(approved.definition.base_labor).toFixed(2)} + ${approved.laborHours} billable hours at the RO labor rate. Final total is calculated on the RO. Estimated time: ${approved.expectedHours} h.`:`Labor $${approved.labor.toFixed(2)} + parts $${approved.parts.toFixed(2)} = $${approved.total.toFixed(2)} before tax. Estimated time: ${approved.expectedHours} h. ${approved.lines.map(l=>`${l.description}: ${l.quantity} ${l.stock_unit||'units'}, $${l.charge.toFixed(2)} extra`).join('; ')}`;accept.disabled=false;}catch(e){approved=null;accept.disabled=true;status.textContent=e.message;}};
- document.body.append(dialog);dialog.showModal();return new Promise(resolve=>{const done=value=>{dialog.close();dialog.remove();resolve(value);};cancel.onclick=()=>done(null);dialog.addEventListener('cancel',e=>{e.preventDefault();done(null);});form.onsubmit=e=>{e.preventDefault();if(approved)done(approved);};});
+ document.body.append(dialog);dialog.showModal();refreshCosts();return new Promise(resolve=>{const done=value=>{dialog.close();dialog.remove();resolve(value);};cancel.onclick=()=>done(null);dialog.addEventListener('cancel',e=>{e.preventDefault();done(null);});form.onsubmit=e=>{e.preventDefault();if(approved)done(approved);};});
 }
 window.shopPrebuiltEditor={edit};
 })();

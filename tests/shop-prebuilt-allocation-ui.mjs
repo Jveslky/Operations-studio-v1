@@ -12,7 +12,7 @@ const itemized=allocatePackage({...job,mode:'itemized'});assert.equal(quote(item
 const difference=allocatePackage({...job,mode:'mixed',lines:[{...line,pricing:'difference',allowance:50}]});assert.equal(difference.base_parts,100);assert.equal(quote(difference,100).total,220,'allowance belongs to base; difference charged once');
 const rounded=allocatePackage({...job,lines:[{...line,quantity:1.5,included_quantity:1.5,unit_price:1.11}]});assert.equal(rounded.base_parts,1.67);assert.equal(quote(rounded,100).total,200);
 console.log('Automatic package split: flat, mixed extras, hourly labor, itemized, allowance differences, rounding, excess-parts rejection and immutable input passed.');
-function element(tag){return {tagName:tag.toUpperCase(),children:[],value:'',attributes:{},append(...nodes){for(const n of nodes){n.parentElement=this;this.children.push(n);}},prepend(...nodes){for(const n of nodes)n.parentElement=this;this.children.unshift(...nodes)},setAttribute(k,v){this.attributes[k]=v},addEventListener(){},showModal(){},close(){},remove(){}};}
+function element(tag){return {tagName:tag.toUpperCase(),children:[],value:'',attributes:{},style:{},after(node){node.parentElement=this.parentElement;this.parentElement.children.splice(this.parentElement.children.indexOf(this)+1,0,node)},append(...nodes){for(const n of nodes){n.parentElement=this;this.children.push(n);}},prepend(...nodes){for(const n of nodes)n.parentElement=this;this.children.unshift(...nodes)},setAttribute(k,v){this.attributes[k]=v},replaceChildren(){this.children=[]},addEventListener(){},showModal(){},close(){},remove(){}};}
 const body=element('body');vm.runInNewContext(fs.readFileSync(new URL('../pages/Shop/shop-prebuilt-editor.js',import.meta.url),'utf8'),{window,document:{createElement:element,body},structuredClone});
 const editing=window.shopPrebuiltEditor.edit({definition:job},{shopId:'qa',rate:100});
 const all=()=>{const out=[];function walk(n){out.push(n);n.children.forEach(walk);}walk(body);return out;};
@@ -29,3 +29,21 @@ input('Package price ($)').value='100';all().find(n=>n.tagName==='FORM').oninput
 button('Calculate review').onclick();assert.equal(button('Save template').disabled,true,'negative labor blocked');
 button('Cancel').onclick();assert.equal(await editing,null);
 console.log('Editor modes: applicable controls, mixed hourly toggle, review invalidation, excess-parts block and cancel passed.');
+body.children=[];window.confirm=()=>true;
+const source={id:'base',version:3,definition:{...structuredClone(job),base_labor:80,base_parts:120}};
+const sourceBefore=JSON.stringify(source);
+const variation=window.shopPrebuiltEditor.edit({definition:{...job,name:'',mode:'mixed',lines:[]}},{shopId:'qa',rate:0,catalog:[source]});
+input('Start from an existing prebuilt').value='base';button('Use base job').onclick();
+assert.equal(input('Package price ($)').value,200);assert.equal(input('Package price ($)').readOnly,true);
+assert.equal(input('Billable labor time (hours)').value,0,'included base labor is not billed twice');
+assert.equal(input('Job name').value,'Service + add-ons');
+button('Add part / material').onclick();
+const labels=text=>all().filter(n=>n.tagName==='LABEL'&&n.textContent===text).map(n=>n.children[0]);
+labels('Description')[1].value='Fuel filter pack';labels('Selling price / unit ($)')[1].value=25;all().find(n=>n.tagName==='FORM').oninput();
+button('Calculate review').onclick();assert.equal(button('Save template').disabled,false);
+const panel=all().find(n=>n.className==='prebuilt-allocation');const flatten=n=>[n.textContent||'',...n.children.map(flatten)].join(' ');
+assert.match(flatten(panel),/\$225.00/);assert.match(flatten(panel),/missing cost/);
+assert.equal(JSON.stringify(source),sourceBefore,'copy and add-ons never mutate source');
+const frozen=allocatePackage({...job,mode:'mixed',base_snapshot:{parts:120,labor:80},lines:[{...line,unit_price:70}]});assert.equal(frozen.base_parts,120,'copied split stays deliberate');assert.equal(quote(frozen,0).total,200);
+button('Cancel').onclick();assert.equal(await variation,null);
+console.log('Base copy: fixed price/split, independent lines, charged mixed add-ons, no duplicate labor and honest missing-cost preview passed.');

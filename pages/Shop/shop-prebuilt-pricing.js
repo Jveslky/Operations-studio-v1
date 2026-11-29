@@ -39,6 +39,11 @@ function allocatePackage(input){
  const d=structuredClone(input);
  if(d.mode==='itemized')return {...d,base_price:0,base_labor:0,base_parts:0};
  const base=number(d.base_price,'package price');
+ if(d.mode==='mixed'&&d.base_snapshot){
+  const parts=number(d.base_snapshot.parts,'copied base parts'),labor=number(d.base_snapshot.labor,'copied base labor');
+  if(cents(parts+labor)!==base)throw Error('Copied base price has changed. Load the base again or start without a base job.');
+  return {...d,base_parts:parts,base_labor:labor};
+ }
  const parts=cents(d.lines.reduce((sum,l)=>{
   if(d.mode==='mixed'&&l.pricing==='itemized')return sum;
   const qty=Math.min(number(l.quantity,'part quantity',3),number(l.included_quantity,'included quantity',3));

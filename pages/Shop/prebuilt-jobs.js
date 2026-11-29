@@ -11,7 +11,7 @@ async function save(args){if(busy)return;busy=true;by('prebuilt-new').disabled=t
  const r=await client.rpc('save_shop_prebuilt_job',args);if(r.error){if(/^[0-9A-Z]{5}$/.test(r.error.code||'')){localStorage.removeItem(key);by('prebuilt-retry').hidden=true;}throw r.error;}
  localStorage.removeItem(key);by('prebuilt-retry').hidden=true;await load();status.textContent='Template saved.';
 }catch(e){status.textContent=e.message+' If the result is uncertain, retry the same saved request.';}finally{busy=false;by('prebuilt-new').disabled=false;}}
-async function edit(t){if(busy)return;try{if(pending())throw Error('Retry the unconfirmed save first.');const q=await window.shopPrebuiltEditor.edit(t,{shopId:context.shopId,rate:0});if(!q)return;await save({p_shop:context.shopId,p_id:t.id,p_request:crypto.randomUUID(),p_expected:t.version??null,p_definition:q.definition,p_archived:t.archived||false});}catch(e){status.textContent=e.message;}}
+async function edit(t){if(busy)return;try{if(pending())throw Error('Retry the unconfirmed save first.');const q=await window.shopPrebuiltEditor.edit(t,{shopId:context.shopId,rate:0,catalog:catalog.filter(job=>!job.archived&&job.id!==t.id)});if(!q)return;await save({p_shop:context.shopId,p_id:t.id,p_request:crypto.randomUUID(),p_expected:t.version??null,p_definition:q.definition,p_archived:t.archived||false});}catch(e){status.textContent=e.message;}}
 async function load(){list.replaceChildren();try{let query=client.from('shop_prebuilt_jobs').select('*').eq('shop_id',context.shopId).order('updated_at',{ascending:false}).limit(200);if(!by('prebuilt-archived').checked)query=query.eq('archived',false);const r=await query;if(r.error)throw r.error;
  catalog=r.data;render();
 
