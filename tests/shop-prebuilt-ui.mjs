@@ -47,7 +47,7 @@ searchDialog.close();
 await button.onclick();
 const mixedDialog=context.document.body.children.at(-1);
 mixedDialog.children[1].children[1].onclick();
-const extras=mixedDialog.children[5];
+const extras=mixedDialog.children[6];
 assert.equal(extras.hidden,false);
 mixedDialog.children[4].value='template';
 extras.children[1].children[0].value='FUEL';

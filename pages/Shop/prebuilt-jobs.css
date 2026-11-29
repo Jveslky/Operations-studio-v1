@@ -118,3 +118,5 @@
 .prebuilt-stock-help .prebuilt-stock-tools { border:0; padding-top:8px; }
 .prebuilt-dialog fieldset { gap:10px 12px; padding:12px; }
 .prebuilt-dialog .prebuilt-remove-part { justify-self:start; min-height:34px; padding:7px 10px; font-size:12px; }
+
+.ro-prebuilt-total { padding:12px 14px; margin:14px 0; border:1px solid #b9ceda; border-radius:7px; background:#f2f6f8; color:#294b55 !important; font-weight:700; line-height:1.6; }

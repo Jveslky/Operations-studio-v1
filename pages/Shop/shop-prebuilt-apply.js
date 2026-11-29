@@ -88,7 +88,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   const categories=document.createElement('div');categories.className='ro-prebuilt-categories';
   categories.setAttribute('role','group');categories.setAttribute('aria-label','Pricing type');
   let mode='flat',loading=true,adding=false;
-  const filter=()=>{renderOptions(add,note,mode);if(add.disabled){quantityTemplate=null;quantityInputs=[];quantityArea.hidden=true;quantityArea.replaceChildren();}else renderQuantities();};
+  const filter=()=>{renderOptions(add,note,mode);if(add.disabled){++previewSequence;quantityTemplate=null;quantityInputs=[];quantityArea.hidden=true;quantityArea.replaceChildren();}else renderQuantities();};
   const extras=document.createElement('fieldset');extras.hidden=true;
   const legend=document.createElement('legend');legend.textContent='Optional add-ons';extras.append(legend);
   function extraField(labelText,type,value){
@@ -143,15 +143,39 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    if(quantityTemplate&&template.id===quantityTemplate.id)quantityInputs.forEach((input,index)=>{definition.lines[index].quantity=input.value;});
    return definition;
   }
-  function previewQuantities(){
-   if(!quantityTemplate)return;
-   try{const q=window.shopPrebuiltPricing.quote(adjustedDefinition(quantityTemplate),Number(fields.rate.value||0));quantityTotal.textContent=`$${q.total.toFixed(2)} before tax, before optional add-ons · parts $${q.parts.toFixed(2)} · labor $${q.labor.toFixed(2)}`;add.disabled=false;}
-   catch(e){quantityTotal.textContent=e.message;add.disabled=true;}
+  let previewSequence=0;const stockPreviewCache=new Map();
+  function extraValues(){
+   const extraLabor=mode==='mixed'?Number(laborCharge.value||0):0,extraTime=mode==='mixed'?Number(laborTime.value||0):0;
+   if(!Number.isFinite(extraLabor)||extraLabor<0||extraLabor>9999999||Math.abs(extraLabor*100-Math.round(extraLabor*100))>.00001)throw Error('Enter a valid labor charge with up to two decimals.');
+   if(!Number.isFinite(extraTime)||extraTime<0||extraTime>9999999||Math.abs(extraTime*1000-Math.round(extraTime*1000))>.00001)throw Error('Enter valid additional estimated time with up to three decimals.');
+   return {extraLabor,extraTime,nonStock:mode==='mixed'?getNonStockPart():null};
   }
-  const quantityTotal=document.createElement('p');quantityTotal.setAttribute('role','status');
+  function withExtraLabor(quote,{extraLabor,extraTime}){
+   if(!extraLabor&&!extraTime)return quote;
+   const d={...quote.definition,mode:quote.definition.mode==='flat'?'mixed':quote.definition.mode,labor_basis:'fixed',labor_charge:Math.round((quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))+extraLabor)*100)/100,billable_hours:0,labor_hours:0,expected_hours:Math.round((Number(quote.definition.expected_hours)+extraTime)*1000)/1000};
+   d.labor_lines=[...(quote.definition.labor_lines||[{description:'Included add-on labor',charge:quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))}]),{description:'Additional labor',charge:extraLabor,estimated_hours:extraTime}];
+   return window.shopPrebuiltPricing.quote(d,0);
+  }
+  async function previewQuantities(){
+   const sequence=++previewSequence;if(!quantityTemplate)return;add.disabled=true;
+   try{
+    const extras=extraValues(),q=withExtraLabor(window.shopPrebuiltPricing.quote(adjustedDefinition(quantityTemplate),Number(fields.rate.value||0)),extras);
+    let extraPart=null;
+    if(mode==='mixed'&&partNumber.value.trim()){
+     quantityTotal.textContent='Checking add-on part price…';const number=partNumber.value.trim(),count=Number(quantity.value);
+     if(!stockPreviewCache.has(number))stockPreviewCache.set(number,getExtraPart(number,1).catch(e=>{stockPreviewCache.delete(number);throw e;}));
+     extraPart={...await stockPreviewCache.get(number),quantity:count};
+     if(!Number.isFinite(count)||count<=0||count>9999999||Math.abs(count*1000-Math.round(count*1000))>.00001)throw Error('Enter a positive part quantity with up to three decimals.');
+    }
+    if(sequence!==previewSequence)return;
+    const parts=Math.round((q.parts+(extraPart?Math.round(extraPart.quantity*extraPart.unit_price*100)/100:0)+(extras.nonStock?.total||0))*100)/100,total=Math.round((q.labor+parts)*100)/100;
+    quantityTotal.textContent=`Total to add: $${total.toFixed(2)} before tax · parts $${parts.toFixed(2)} · labor $${q.labor.toFixed(2)} · planned time ${q.expectedHours} h`;add.disabled=false;
+   }catch(e){if(sequence===previewSequence){quantityTotal.textContent=e.message;add.disabled=true;}}
+  }
+  const quantityTotal=document.createElement('p');quantityTotal.className='ro-prebuilt-total';quantityTotal.setAttribute('role','status');
   function renderQuantities(){
    const previous=quantityTemplate?{id:quantityTemplate.id,version:quantityTemplate.version,values:quantityInputs.map(input=>input.value)}:null;quantityArea.replaceChildren();quantityInputs=[];quantityTemplate=templates.find(t=>t.id===select.value)||null;
-   quantityArea.hidden=!quantityTemplate;if(!quantityTemplate)return;
+   quantityArea.hidden=!quantityTemplate;if(!quantityTemplate){++previewSequence;return;}
    const title=document.createElement('h3');title.textContent='Parts for this repair order';quantityArea.append(title);
    const guidance=document.createElement('p');guidance.textContent='Enter actual quantities. Included units stay in the package; additional units use the saved price.';quantityArea.append(guidance);
    quantityTemplate.definition.lines.forEach((line,index)=>{
@@ -159,11 +183,11 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
     const input=document.createElement('input');input.type='number';input.min='0.001';input.step='0.001';input.value=previous?.id===quantityTemplate.id&&previous.version===quantityTemplate.version?previous.values[index]:line.quantity;input.setAttribute('aria-label',`Actual quantity: ${line.description} (${index+1})`);label.append(input);row.append(label);
     const rule=document.createElement('small');rule.textContent=quantityTemplate.definition.mode==='itemized'||(quantityTemplate.definition.mode==='mixed'&&line.pricing==='itemized')?`$${Number(line.unit_price).toFixed(2)} per ${line.stock_unit||'unit'}`:`${line.included_quantity} included · $${Number(line.extra_price).toFixed(2)} per additional ${line.stock_unit||'unit'}`;
     row.append(rule);quantityArea.append(row);quantityInputs.push(input);input.addEventListener('input',previewQuantities);
-   });quantityArea.append(quantityTotal);previewQuantities();
+   });previewQuantities();
   }
-  select.onchange=renderQuantities;
+  select.onchange=renderQuantities;extras.addEventListener('input',previewQuantities);
   selectCategory(mode);
-  actions.append(cancel,add);dialog.append(heading,categories,info,search,select,extras,quantityArea,note,actions,catalogLink);
+  actions.append(cancel,add);dialog.append(heading,categories,info,search,select,quantityArea,extras,quantityTotal,note,actions,catalogLink);
   document.body.append(dialog);
   dialog.addEventListener('close',()=>{
    pickerOpen=false;search.removeEventListener('input',filter);dialog.remove();
@@ -177,13 +201,10 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    note.textContent='Checking pricing and stocked parts…';
    try{
     const {template,quote:baseQuote}=await quoteJob(id,adjustedDefinition);let quote=baseQuote;
-    const extraLabor=mode==='mixed'?Number(laborCharge.value||0):0;
-    if(!Number.isFinite(extraLabor)||extraLabor<0||extraLabor>9999999||Math.abs(extraLabor*100-Math.round(extraLabor*100))>.00001)throw Error('Enter a valid labor charge with up to two decimals.');
-    const extraTime=mode==='mixed'?Number(laborTime.value||0):0;if(!Number.isFinite(extraTime)||extraTime<0||extraTime>9999999||Math.abs(extraTime*1000-Math.round(extraTime*1000))>.00001)throw Error('Enter valid additional estimated time with up to three decimals.');
-    if(extraLabor||extraTime){const d={...quote.definition,mode:quote.definition.mode==='flat'?'mixed':quote.definition.mode,labor_basis:'fixed',labor_charge:Math.round((quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))+extraLabor)*100)/100,billable_hours:0,labor_hours:0,expected_hours:Math.round((Number(quote.definition.expected_hours)+extraTime)*1000)/1000};d.labor_lines=[...(quote.definition.labor_lines||[{description:'Included add-on labor',charge:quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))}]),{description:'Additional labor',charge:extraLabor,estimated_hours:extraTime}];quote=window.shopPrebuiltPricing.quote(d,0);}
+    const extraValuesNow=extraValues(),extraLabor=extraValuesNow.extraLabor;quote=withExtraLabor(quote,extraValuesNow);
     const extraPart=mode==='mixed'?await getExtraPart(partNumber.value.trim(),Number(quantity.value)):null;
     if(!dialog.open)return;
-    const nonStock=mode==='mixed'?getNonStockPart():null;
+    const nonStock=extraValuesNow.nonStock;
     addJob(template,quote,extraPart,extraLabor,nonStock);
     dialog.close();section.scrollIntoView({block:'nearest'});
    }catch(e){if(dialog.open)note.textContent=e.message;}
