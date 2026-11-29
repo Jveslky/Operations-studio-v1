@@ -106,3 +106,10 @@
 .prebuilt-metric-labor > span::before { background:#d96326; }
 .prebuilt-metric-parts > strong { color:#315f80; }
 .prebuilt-metric-labor > strong { color:#a94c1c; }
+.prebuilt-dialog .prebuilt-extra-toggle { flex-direction:row; align-items:center; gap:8px; align-self:center; }
+.prebuilt-dialog .prebuilt-extra-toggle input { width:17px; min-height:17px; height:17px; accent-color:#d96326; }
+.ro-prebuilt-quantities { padding:14px; background:#eaf1f5; border:1px solid #bdced8; border-radius:8px; margin:14px 0; }
+.ro-prebuilt-quantity-line { display:flex; align-items:end; gap:16px; flex-wrap:wrap; padding:10px 0; border-bottom:1px solid #c7d8e1; }
+.ro-prebuilt-quantity-line label { flex:1; min-width:160px; }
+.ro-prebuilt-quantity-line input { max-width:160px; }
+.ro-prebuilt-quantity-line small { flex:1; min-width:160px; padding-bottom:10px; color:#476577; }

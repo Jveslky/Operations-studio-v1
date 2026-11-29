@@ -40,9 +40,9 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   add.disabled=!matches.length;
   note.textContent=matches.length?'':templates.length?'No matching jobs in this category.':'No active jobs. Add one in the catalog.';
  }
- async function quoteJob(templateId){
+ async function quoteJob(templateId,adjust){
   const latest=await window.trackRightSupabase.from('shop_prebuilt_jobs').select('*').eq('id',templateId).eq('shop_id',context.shopId).single();if(latest.error)throw latest.error;if(latest.data.archived)throw Error('Template is archived. Refresh the page.');
-  const template=structuredClone(latest.data);
+  const template=structuredClone(latest.data);if(adjust)template.definition=adjust(template);
   for(const l of template.definition.lines){if(!l.item_id)continue;const r=await window.trackRightSupabase.rpc('shop_inventory_directory',{p_shop:context.shopId,p_search:l.part_number||'',p_filter:'active',p_page:0,p_size:25});if(r.error)throw r.error;const item=r.data.rows.find(i=>i.id===l.item_id);if(!item)throw Error('A stocked part is unavailable. Update the template first.');Object.assign(l,{description:item.description,part_number:item.part_number,stock_unit:item.stock_unit});}
   const quote=window.shopPrebuiltPricing.quote(template.definition,Number(fields.rate.value||0));
   return {template,quote};
@@ -88,7 +88,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   const categories=document.createElement('div');categories.className='ro-prebuilt-categories';
   categories.setAttribute('role','group');categories.setAttribute('aria-label','Pricing type');
   let mode='flat',loading=true,adding=false;
-  const filter=()=>renderOptions(add,note,mode);
+  const filter=()=>{renderOptions(add,note,mode);if(add.disabled){quantityTemplate=null;quantityInputs=[];quantityArea.hidden=true;quantityArea.replaceChildren();}else renderQuantities();};
   const extras=document.createElement('fieldset');extras.hidden=true;
   const legend=document.createElement('legend');legend.textContent='Optional add-ons';extras.append(legend);
   function extraField(labelText,type,value){
@@ -134,8 +134,35 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    catalogLink.textContent='Build a '+mode+' job in Prebuilt Jobs';
    if(!loading)filter();
   }
+  const quantityArea=document.createElement('section');quantityArea.className='ro-prebuilt-quantities';
+  let quantityTemplate=null,quantityInputs=[];
+  function adjustedDefinition(template){
+   if(quantityTemplate&&template.id===quantityTemplate.id&&template.version!==quantityTemplate.version)throw Error('This job changed in the catalog. Close and reopen the picker before adding it.');
+   const definition=structuredClone(template.definition);
+   if(quantityTemplate&&template.id===quantityTemplate.id)quantityInputs.forEach((input,index)=>{definition.lines[index].quantity=input.value;});
+   return definition;
+  }
+  function previewQuantities(){
+   if(!quantityTemplate)return;
+   try{const q=window.shopPrebuiltPricing.quote(adjustedDefinition(quantityTemplate),Number(fields.rate.value||0));quantityTotal.textContent=`$${q.total.toFixed(2)} before tax, before optional add-ons · parts $${q.parts.toFixed(2)} · labor $${q.labor.toFixed(2)}`;add.disabled=false;}
+   catch(e){quantityTotal.textContent=e.message;add.disabled=true;}
+  }
+  const quantityTotal=document.createElement('p');quantityTotal.setAttribute('role','status');
+  function renderQuantities(){
+   const previous=quantityTemplate?{id:quantityTemplate.id,version:quantityTemplate.version,values:quantityInputs.map(input=>input.value)}:null;quantityArea.replaceChildren();quantityInputs=[];quantityTemplate=templates.find(t=>t.id===select.value)||null;
+   quantityArea.hidden=!quantityTemplate;if(!quantityTemplate)return;
+   const title=document.createElement('h3');title.textContent='Parts for this repair order';quantityArea.append(title);
+   const guidance=document.createElement('p');guidance.textContent='Enter actual quantities. Included units stay in the package; additional units use the saved price.';quantityArea.append(guidance);
+   quantityTemplate.definition.lines.forEach((line,index)=>{
+    const row=document.createElement('div');row.className='ro-prebuilt-quantity-line';const label=document.createElement('label');label.textContent=line.part_number?`${line.part_number} · ${line.description}`:line.description;
+    const input=document.createElement('input');input.type='number';input.min='0.001';input.step='0.001';input.value=previous?.id===quantityTemplate.id&&previous.version===quantityTemplate.version?previous.values[index]:line.quantity;input.setAttribute('aria-label',`Actual quantity: ${line.description} (${index+1})`);label.append(input);row.append(label);
+    const rule=document.createElement('small');rule.textContent=quantityTemplate.definition.mode==='itemized'||(quantityTemplate.definition.mode==='mixed'&&line.pricing==='itemized')?`$${Number(line.unit_price).toFixed(2)} per ${line.stock_unit||'unit'}`:`${line.included_quantity} included · $${Number(line.extra_price).toFixed(2)} per additional ${line.stock_unit||'unit'}`;
+    row.append(rule);quantityArea.append(row);quantityInputs.push(input);input.addEventListener('input',previewQuantities);
+   });quantityArea.append(quantityTotal);previewQuantities();
+  }
+  select.onchange=renderQuantities;
   selectCategory(mode);
-  actions.append(cancel,add);dialog.append(heading,categories,info,search,select,extras,note,actions,catalogLink);
+  actions.append(cancel,add);dialog.append(heading,categories,info,search,select,extras,quantityArea,note,actions,catalogLink);
   document.body.append(dialog);
   dialog.addEventListener('close',()=>{
    pickerOpen=false;search.removeEventListener('input',filter);dialog.remove();
@@ -144,11 +171,11 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    if(add.disabled||adding||!dialog.open||!select.value)return;
    adding=true;
    const id=select.value;
-   add.disabled=search.disabled=select.disabled=extras.disabled=true;
+   add.disabled=search.disabled=select.disabled=extras.disabled=true;quantityInputs.forEach(input=>input.disabled=true);
    for(const [,category] of categoryButtons)category.disabled=true;
    note.textContent='Checking pricing and stocked parts…';
    try{
-    const {template,quote:baseQuote}=await quoteJob(id);let quote=baseQuote;
+    const {template,quote:baseQuote}=await quoteJob(id,adjustedDefinition);let quote=baseQuote;
     const extraLabor=mode==='mixed'?Number(laborCharge.value||0):0;
     if(!Number.isFinite(extraLabor)||extraLabor<0||extraLabor>9999999||Math.abs(extraLabor*100-Math.round(extraLabor*100))>.00001)throw Error('Enter a valid labor charge with up to two decimals.');
     if(extraLabor){const d={...quote.definition,mode:quote.definition.mode==='flat'?'mixed':quote.definition.mode,labor_basis:'fixed',labor_charge:Math.round((quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))+extraLabor)*100)/100,billable_hours:0,labor_hours:0};d.labor_lines=[...(quote.definition.labor_lines||[{description:'Included add-on labor',charge:quote.labor-(quote.definition.mode==='itemized'?0:Number(quote.definition.base_labor))}]),{description:'Additional labor',charge:extraLabor}];quote=window.shopPrebuiltPricing.quote(d,0);}
@@ -161,7 +188,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    finally{
     adding=false;
     if(dialog.open){
-     add.disabled=search.disabled=select.disabled=extras.disabled=false;
+     add.disabled=search.disabled=select.disabled=extras.disabled=false;quantityInputs.forEach(input=>input.disabled=false);
      for(const [,category] of categoryButtons)category.disabled=false;
     }
    }

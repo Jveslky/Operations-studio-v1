@@ -21,7 +21,7 @@ const input=text=>all().find(n=>n.tagName==='LABEL'&&n.textContent===text).child
 assert.equal(all().filter(n=>n.attributes['aria-pressed']==='true').length,1);
 assert.equal(input('Package price ($)').parentElement.hidden,false);
 assert.equal(button('Add labor').hidden,true);
-button('Itemized').onclick();assert.equal(input('Package price ($)').parentElement.hidden,true);assert.equal(input('Quantity included in package').parentElement.hidden,true);
+button('Itemized').onclick();assert.equal(input('Package price ($)').parentElement.hidden,true);assert.equal(input('Quantity included').parentElement.hidden,true);
 button('Mixed').onclick();assert.equal(button('Add labor').hidden,false);button('Add labor').onclick();input('Labor description').value='Extra work';input('Labor charge ($)').value='25';
 button('Flat').onclick();button('Calculate review').onclick();assert.equal(button('Save template').disabled,false);
 input('Package price ($)').value='100';all().find(n=>n.tagName==='FORM').oninput();assert.equal(button('Save template').disabled,true);
@@ -38,7 +38,7 @@ assert.equal(all().filter(n=>n.tagName==='LABEL'&&n.textContent==='Labor charge 
 assert.equal(input('Job name').value,'Service + add-ons');
 button('Add part / material').onclick();
 const labels=text=>all().filter(n=>n.tagName==='LABEL'&&n.textContent===text).map(n=>n.children[0]);
-labels('Description')[1].value='Fuel filter pack';labels('Selling price / unit ($)')[1].value=25;all().find(n=>n.tagName==='FORM').oninput();
+labels('Description')[1].value='Fuel filter pack';labels('Price per unit ($)')[1].value=25;all().find(n=>n.tagName==='FORM').oninput();
 button('Calculate review').onclick();assert.equal(button('Save template').disabled,false);
 const panel=all().find(n=>n.className==='prebuilt-allocation');const flatten=n=>[n.textContent||'',...n.children.map(flatten)].join(' ');
 assert.match(flatten(panel),/\$225.00/);assert.match(flatten(panel),/missing cost/);
@@ -47,3 +47,11 @@ assert.equal(JSON.stringify(source),sourceBefore,'copy and add-ons never mutate 
 const frozen=allocatePackage({...job,mode:'mixed',base_snapshot:{parts:120,labor:80},lines:[{...line,unit_price:70}]});assert.equal(frozen.base_parts,140,'variation split follows its included selling prices');assert.equal(quote(frozen,0).total,200);
 button('Cancel').onclick();assert.equal(await variation,null);
 console.log('Base copy: fixed price/split, independent lines, charged mixed add-ons, no duplicate labor and honest missing-cost preview passed.');
+body.children=[];
+const building=window.shopPrebuiltEditor.edit({definition:job},{shopId:'qa',rate:0});
+assert.equal(all().filter(n=>n.tagName==='LABEL'&&n.textContent==='Actual quantity').length,0,'actual usage belongs on RO');
+const toggle=input('Charge for additional units');toggle.checked=false;toggle.onchange();assert.equal(input('Additional unit price ($)').parentElement.hidden,true);
+toggle.checked=true;toggle.onchange();assert.equal(input('Additional unit price ($)').parentElement.hidden,false);
+input('Quantity included').value='2';input('Additional unit price ($)').value='10';button('Calculate review').onclick();
+all().find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});const built=await building;assert.equal(built.definition.lines[0].quantity,2);assert.equal(built.definition.lines[0].included_quantity,2);assert.equal(built.definition.lines[0].extra_price,10);
+console.log('Builder quantities: included baseline, additional-unit toggle and saved extra-unit rule passed.');
