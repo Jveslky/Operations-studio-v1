@@ -7,7 +7,8 @@ const client={from(){return {select(){return this},eq(){return this},order(){ret
 const order={estimatePrebuiltJobs:[],prebuiltAllocationsAvailable:true},window={trackRightAuthReady:Promise.resolve({role:'owner',shopId:'shop'}),trackRightCan:()=>true,trackRightSupabase:client,dispatchEvent(){}};
 const context={window,document:{body,createElement:node,getElementById:()=>root},structuredClone,crypto,CustomEvent:function(){}};
 for(const f of ['shop-prebuilt-pricing.js','shop-prebuilt-apply.js'])vm.runInNewContext(fs.readFileSync(new URL('../pages/Shop/'+f,import.meta.url),'utf8'),context);
-await window.shopPrebuiltApply.mount({order,stockEditor:{addLines:lines=>stock.push(...lines)},fields,changed(){writes++}});
+const stockDouble={addLines:lines=>stock.push(...lines),replaceContributions(before,after){removed=before;replacement=after;}};
+await window.shopPrebuiltApply.mount({order,stockEditor:stockDouble,fields,changed(){writes++}});
 await window.shopPrebuiltApply.openCurrent();let dialog=body.children.at(-1);const area=dialog.children[5],qty=area.children[2].children[0].children[0];
 qty.value='-1';qty.events.input();assert.equal(dialog.children.at(-2).children[1].disabled,true);
 qty.value='7';qty.events.input();assert.match(dialog.children[7].textContent,/\$120.00/);assert.match(dialog.children[7].textContent,/parts \$70.00.*labor \$50.00/);
@@ -38,3 +39,23 @@ for(const enabled of [false,true]){template.definition.lines[0].charge_extra_uni
 const beforeStale=stock.length;
 await window.shopPrebuiltApply.openCurrent();dialog=body.children.at(-1);latest={...template,version:2};await dialog.children.at(-2).children[1].onclick();assert.equal(stock.length,beforeStale);assert.match(dialog.children.at(-3).textContent,/changed in the catalog/);dialog.close();
 console.log('RO quantities: 5 included → 7 actual adds $20 parts, stocks 7, preserves base labor/template prices, rejects invalid/stale drafts, cancel, and final preview including stocked/non-stock/labor/time add-ons.');
+// Editing uses the applied snapshot, not the current catalog; update replaces one instance.
+window.confirm=()=>true;
+const jobList=root.previous.children.find(n=>n.className==='ro-prebuilt-jobs');
+const first=order.estimatePrebuiltJobs[0],firstId=first.instance_id,secondBefore=JSON.stringify(order.estimatePrebuiltJobs[1]);
+let removed=[],replacement=[];context.window.shopPrebuiltApply;
+// Install stock reconciliation on the test double used by this mount.
+const partBeforeEdit=Number(fields.parts.value),jobsBeforeEdit=order.estimatePrebuiltJobs.length;
+await jobList.children[0].children[2].onclick();dialog=body.children.at(-1);
+assert.equal(dialog.children[0].textContent,'Edit applied prebuilt job');
+assert.equal(dialog.children[5].children[2].children[0].children[0].value,'7','saved actual quantity');
+const editQty=dialog.children[5].children[2].children[0].children[0];editQty.value='8';await editQty.events.input();
+await dialog.children.at(-2).children[1].onclick();
+assert.equal(order.estimatePrebuiltJobs.length,jobsBeforeEdit);assert.equal(order.estimatePrebuiltJobs[0].instance_id,firstId);assert.equal(order.estimatePrebuiltJobs[0].quote.total,130);assert.equal(Number(fields.parts.value),partBeforeEdit+10);assert.equal(JSON.stringify(order.estimatePrebuiltJobs[1]),secondBefore);assert.equal(removed[0].quantity,7);assert.equal(replacement[0].quantity,8);
+const beforeCancel=JSON.stringify(order);await jobList.children[0].children[2].onclick();dialog=body.children.at(-1);dialog.children[5].children[2].children[0].children[0].value='9';dialog.children.at(-2).children[0].onclick();assert.equal(JSON.stringify(order),beforeCancel);
+const notesBefore=fields.notes.value;window.confirm=()=>false;jobList.children[0].children[3].onclick();assert.equal(order.estimatePrebuiltJobs.length,jobsBeforeEdit);assert.equal(fields.notes.value,notesBefore);
+window.confirm=()=>true;jobList.children[0].children[3].onclick();assert.equal(order.estimatePrebuiltJobs.length,jobsBeforeEdit-1);assert.equal(Number(fields.parts.value),partBeforeEdit-70);assert.equal(JSON.stringify(order.estimatePrebuiltJobs[0]),secondBefore);assert.equal(replacement.length,0);
+// Reopen multiple add-ons, change labor without doubling prior time or charges.
+await jobList.children[0].children[2].onclick();dialog=body.children.at(-1);const editExtras=dialog.children[6];
+const rows=editExtras.children[1].children;assert.equal(rows.length,3);const labor=rows[2];assert.equal(labor.children[1].children[0].value,'Filter install');labor.children[2].children[0].value='7';await editExtras.events.input();assert.match(dialog.children[7].textContent,/\$169.50.*planned time 0.6 h/);await dialog.children.at(-2).children[1].onclick();assert.equal(order.estimatePrebuiltJobs[0].quote.labor,57);assert.equal(order.estimatePrebuiltJobs[0].quote.expectedHours,.6);
+console.log('Applied instance edit/remove: immutable catalog snapshot, stable identity, cancel, independent jobs/parts, stock deltas, preserved add-ons and no doubled labor/time passed.');

@@ -65,3 +65,12 @@ assert.equal(order.estimatePrebuiltJobs.at(-1).quote.total,148.95);
 
 assert.match(fields.notes.value,/Non-stock part: Seal.*12\.50/);
 assert.equal(editor.lines().length,2);
+// Stock reconciliation preserves unrelated quantities, charges and manual parts.
+const reconcileTotal=node('input');reconcileTotal.value='100';reconcileTotal.dispatchEvent=()=>{};
+const reconcileOrder={estimateStockLines:[{item_id:'shared',part_number:'SHARED',description:'Shared',stock_unit:'each',quantity:5,unit_price:10}]};
+const reconcile=await window.shopROInventory.mount({order:reconcileOrder,totalInput:reconcileTotal,changed(){},hostElement:node(),allowReturns:false});
+const contribution=quantity=>[{item_id:'shared',part_number:'SHARED',description:'Shared',stock_unit:'each',quantity,unit_price:10}];
+reconcile.replaceContributions(contribution(2),contribution(3));assert.equal(reconcile.lines()[0].quantity,6);assert.equal(reconcileTotal.value,'110.00');
+reconcile.replaceContributions(contribution(3),[]);assert.equal(reconcile.lines()[0].quantity,3);assert.equal(reconcileTotal.value,'80.00');
+const beforeConflict=JSON.stringify(reconcile.lines());assert.throws(()=>reconcile.replaceContributions(contribution(4),[]),/changed separately/);assert.equal(JSON.stringify(reconcile.lines()),beforeConflict);assert.equal(reconcileTotal.value,'80.00');
+console.log('Stock package replacement: shared regular lines/manual charges preserved; altered or missing contributions block atomically.');

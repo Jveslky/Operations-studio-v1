@@ -18,13 +18,17 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    item.append(name);
    if(Number.isFinite(job.quote?.total)){
     const amount=document.createElement('span');
-    amount.textContent=`$${job.quote.total.toFixed(2)} before tax`;
+    amount.textContent=`$${(job.application?money(Number(job.quote.labor)+partValue(job)):job.quote.total).toFixed(2)} before tax`;
     item.append(amount);
+   }
+   if(job.schema_version===2){
+    for(const [label,action] of [['Edit',()=>openPicker(job)],['Remove',()=>removeJob(job)]]){
+     const control=document.createElement('button');control.type='button';control.textContent=label;control.setAttribute('aria-label',label+' '+name.textContent);control.onclick=action;item.append(control);
+    }
    }
    jobs.append(item);
   }
  }
- renderJobs();
  async function load(){const r=await window.trackRightSupabase.from('shop_prebuilt_jobs').select('*').eq('shop_id',context.shopId).eq('archived',false).order('updated_at',{ascending:false}).limit(200);if(r.error)throw r.error;return r.data||[];}
  function renderOptions(add,note,mode){
   const selected=select.value;
@@ -47,10 +51,26 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   const quote=window.shopPrebuiltPricing.quote(template.definition,Number(fields.rate.value||0));
   return {template,quote};
  }
- function addJob(template,q,extraParts,extraLabor,nonStockParts){
+ const money=n=>Math.round(n*100)/100;
+ function contributions(job){return [...(job.quote?.lines||job.definition?.lines||[]).filter(l=>l.item_id).map(l=>({...l,unit_price:0})),...(job.application?.extra_parts||[])];}
+ function partValue(job){return Number(job.quote.parts)+(job.application?.extra_parts||[]).reduce((n,p)=>n+money(p.quantity*p.unit_price),0)+(job.application?.non_stock_parts||[]).reduce((n,p)=>n+p.total,0);}
+ function detachNotes(job){const block=job.application?.notes_block||job.summary;if(!block)return;const i=fields.notes.value.indexOf(block);if(i>=0)fields.notes.value=(fields.notes.value.slice(0,i)+fields.notes.value.slice(i+block.length)).replace(/\n{3,}/g,'\n\n').trim();}
+ renderJobs();
+ function updateTotals(){Object.assign(order,{estimatePrebuiltLaborTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).labor,estimatePrebuiltPartsTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).parts});renderJobs();changed();}
+ function removeJob(job){
+  if(pickerOpen)return;
+  if(!window.confirm('Remove '+job.definition.name+' from this estimate?'+(!job.application?' Earlier standalone add-ons remain as regular estimate entries.':'')))return;
+  try{
+   const old=Number(fields.parts.value||0),next=money(old-partValue(job));if(next<0)throw Error('Parts total was changed separately. Review it before removing the package.');
+   const stock=contributions(job);if(stock.length&&!stockEditor?.replaceContributions)throw Error('Stock editor unavailable. No package removed.');
+   if(stock.length)stockEditor.replaceContributions(stock,[]);
+   fields.parts.value=next.toFixed(2);detachNotes(job);order.estimatePrebuiltJobs.splice(order.estimatePrebuiltJobs.indexOf(job),1);updateTotals();status.textContent='Package removed. Save the repair order to keep this change.';
+  }catch(e){status.textContent=e.message;}
+ }
+ function addJob(template,q,extraParts,extraLabor,nonStockParts,editingJob,application){
   if(q.laborHours>0&&Number(fields.rate.value||0)<=0)throw Error('Enter the estimate labor rate before adding itemized labor.');
   if(q.lines.some(l=>l.item_id)&&!stockEditor)throw Error('Stock editor unavailable. No job added.');
-  if(order.estimatePrebuiltJobs.length>=100)throw Error('At most 100 prebuilt instances per estimate.');
+  if(!editingJob&&order.estimatePrebuiltJobs.length>=100)throw Error('At most 100 prebuilt instances per estimate.');
   if(extraParts.length&&!stockEditor)throw Error('Stock editor unavailable. No job added.');
   const extraCharge=extraParts.reduce((sum,p)=>sum+Math.round(p.quantity*p.unit_price*100)/100,0);
   const oldParts=Number(fields.parts.value||0);
@@ -59,41 +79,46 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   const stockLines=q.lines.filter(l=>l.item_id).map(l=>({item_id:l.item_id,part_number:l.part_number,description:l.description,stock_unit:l.stock_unit,quantity:l.quantity,unit_price:0}));
   // The add-on charge is included in Parts Total even when it shares a stock line with the package.
   stockLines.push(...extraParts);
-  if(stockEditor)stockEditor.addLines(stockLines);
-  fields.parts.value=(oldParts+q.parts+extraCharge+nonStockParts.reduce((sum,p)=>sum+p.total,0)).toFixed(2);
+  const previousParts=editingJob?partValue(editingJob):0;
+  if(oldParts-previousParts<-.001)throw Error('Parts total was changed separately. Review it before editing the package.');
+  if(editingJob){if((stockLines.length||contributions(editingJob).length)&&!stockEditor?.replaceContributions)throw Error('Stock editor unavailable. No package changed.');if(stockEditor)stockEditor.replaceContributions(contributions(editingJob),stockLines);detachNotes(editingJob);}
+  else if(stockEditor)stockEditor.addLines(stockLines);
+  fields.parts.value=(oldParts-previousParts+q.parts+extraCharge+nonStockParts.reduce((sum,p)=>sum+p.total,0)).toFixed(2);
 
   const summary=`${q.definition.name} (${q.definition.mode}): prebuilt labor $${q.labor.toFixed(2)}, prebuilt parts $${q.parts.toFixed(2)}, expected job time ${q.expectedHours} h.${q.definition.labor_basis==='fixed'?' Direct package pricing.':` Legacy hourly labor: ${q.laborHours} h × $${q.rate.toFixed(2)}.`} ${q.definition.labor_lines?.map(l=>`${l.description}: $${Number(l.charge).toFixed(2)} labor`).join('; ')||''} ${q.lines.map(l=>`${l.part_number||l.description}: ${l.quantity} ${l.stock_unit||'units'}, charge $${l.charge.toFixed(2)}`).join('; ')}`;
-  fields.notes.value=[fields.notes.value,summary,
+  const notesBlock=[summary,
    ...extraParts.map(p=>`Add-on part: ${p.part_number} · ${p.quantity} ${p.stock_unit} · $${(p.quantity*p.unit_price).toFixed(2)}`),
    ...nonStockParts.map(p=>`Non-stock part: ${p.description} · $${p.total.toFixed(2)}`),
    extraLabor&&`Add-on labor: $${extraLabor.toFixed(2)}`].filter(Boolean).join('\n');
-  order.estimatePrebuiltJobs.push({schema_version:2,instance_id:crypto.randomUUID(),template_id:template.id,template_version:template.version,added_at:new Date().toISOString(),definition:q.definition,quote:q,summary});
+  fields.notes.value=[fields.notes.value,notesBlock].filter(Boolean).join('\n');
+  const instance={schema_version:2,instance_id:editingJob?.instance_id||crypto.randomUUID(),template_id:template.id,template_version:template.version,added_at:editingJob?.added_at||new Date().toISOString(),definition:q.definition,quote:q,summary,application:{...application,extra_parts:extraParts,non_stock_parts:nonStockParts,notes_block:notesBlock}};
+  if(editingJob)order.estimatePrebuiltJobs.splice(order.estimatePrebuiltJobs.indexOf(editingJob),1,instance);else order.estimatePrebuiltJobs.push(instance);
   Object.assign(order,{estimatePrebuiltLaborTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).labor,estimatePrebuiltPartsTotal:window.shopPrebuiltPricing.totals(order.estimatePrebuiltJobs).parts});
-  renderJobs();changed();status.textContent='Job added. Save the repair order to keep it.';
+  renderJobs();changed();status.textContent=editingJob?'Package updated. Save the repair order to keep this change.':'Job added. Save the repair order to keep it.';
  }
- window.shopPrebuiltApply.openCurrent=async()=>{
+ async function openPicker(editingJob=null){
   if(pickerOpen)return;
   pickerOpen=true;
   search.value='';select.replaceChildren();templates=[];
   const dialog=document.createElement('dialog');
   dialog.className='prebuilt-dialog ro-prebuilt-dialog';
-  dialog.setAttribute('aria-label','Add prebuilt job');
-  const heading=document.createElement('h2');heading.textContent='Add prebuilt job';
+  dialog.setAttribute('aria-label',editingJob?'Edit applied prebuilt job':'Add prebuilt job');
+  const heading=document.createElement('h2');heading.textContent=editingJob?'Edit applied prebuilt job':'Add prebuilt job';
   const info=document.createElement('p');info.textContent=`Current repair order${order.customer?' · '+order.customer:''} · Prebuilt prices are set separately from the shop labor rate`;
   const note=document.createElement('p');note.setAttribute('role','status');note.textContent='Loading active jobs…';
   const actions=document.createElement('div');actions.className='prebuilt-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel';cancel.onclick=()=>dialog.close();
-  const add=document.createElement('button');add.type='button';add.textContent='Add to estimate';add.disabled=true;
+  const add=document.createElement('button');add.type='button';add.textContent=editingJob?'Update package':'Add to estimate';add.disabled=true;
   const catalogLink=link.cloneNode(true);
   const categories=document.createElement('div');categories.className='ro-prebuilt-categories';
   categories.setAttribute('role','group');categories.setAttribute('aria-label','Pricing type');
-  let mode='flat',loading=true,adding=false;
+  let mode=editingJob?'mixed':'flat',loading=true,adding=false;
   const filter=()=>{renderOptions(add,note,mode);if(add.disabled){++previewSequence;quantityTemplate=null;quantityInputs=[];quantityArea.hidden=true;quantityArea.replaceChildren();}else renderQuantities();};
   const extras=document.createElement('fieldset');extras.hidden=true;
   const legend=document.createElement('legend');legend.textContent='Optional add-ons';extras.append(legend);
   const addonRows=[];
   const rowList=document.createElement('div');rowList.className='ro-addon-list';extras.append(rowList);
-  function addonRow(type){
+  function addonRow(type,values={}){
    if(addonRows.length>=30){note.textContent='Use at most 30 optional add-on lines.';return;}
    const box=document.createElement('fieldset');box.className='ro-addon-row';
    const caption=document.createElement('legend');caption.textContent={stock:'Stocked part',nonstock:'Non-stock part',labor:'Additional labor'}[type];box.append(caption);
@@ -108,6 +133,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    if(type==='nonstock'){field('description','Non-stock part number or description');field('total','Non-stock part total','number');}
    if(type==='labor'){field('description','Labor description');field('charge','Labor charge ($)','number');field('time','Additional estimated time (hours)','number');}
    const remove=document.createElement('button');remove.type='button';remove.textContent='Remove '+caption.textContent.toLowerCase();
+   for(const [key,value] of Object.entries(values))if(inputs[key])inputs[key].value=String(value);
    const row={type,box,inputs};addonRows.push(row);rowList.append(box);box.append(remove);
    remove.onclick=()=>{addonRows.splice(addonRows.indexOf(row),1);box.remove();previewQuantities();};
    previewQuantities();
@@ -148,6 +174,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    return definition;
   }
   let previewSequence=0;const stockPreviewCache=new Map();
+  if(editingJob)for(const part of editingJob.application?.extra_parts||[])stockPreviewCache.set(part.part_number,Promise.resolve(part));
   function extraValues(){
    const result={extraLabor:0,extraTime:0,nonStockParts:[],stockParts:[],laborLines:[]};
    if(mode!=='mixed')return result;
@@ -177,7 +204,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   async function previewQuantities(){
    const sequence=++previewSequence;if(!quantityTemplate)return;add.disabled=true;
    try{
-    const extras=extraValues(),q=withExtraLabor(window.shopPrebuiltPricing.quote(adjustedDefinition(quantityTemplate),Number(fields.rate.value||0)),extras);
+    const extras=extraValues(),q=withExtraLabor(window.shopPrebuiltPricing.quote(adjustedDefinition(quantityTemplate),Number(editingJob?editingJob.quote.rate||0:fields.rate.value||0)),extras);
     const extraParts=[];
     for(const part of extras.stockParts){
      quantityTotal.textContent='Checking add-on part prices…';const number=part.number;
@@ -217,11 +244,11 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    for(const [,category] of categoryButtons)category.disabled=true;
    note.textContent='Checking pricing and stocked parts…';
    try{
-    const {template,quote:baseQuote}=await quoteJob(id,adjustedDefinition);let quote=baseQuote;
+    const result=editingJob?{template:{...quantityTemplate,definition:adjustedDefinition(quantityTemplate)},quote:window.shopPrebuiltPricing.quote(adjustedDefinition(quantityTemplate),Number(editingJob.quote.rate||0))}:await quoteJob(id,adjustedDefinition);const {template,quote:baseQuote}=result;let quote=baseQuote;
     const extraValuesNow=extraValues(),extraLabor=extraValuesNow.extraLabor;quote=withExtraLabor(quote,extraValuesNow);
-    const extraParts=[];for(const p of extraValuesNow.stockParts)extraParts.push(await getExtraPart(p.number,p.quantity));
+    const extraParts=[];for(const p of extraValuesNow.stockParts)extraParts.push(editingJob&&stockPreviewCache.has(p.number)?{...await stockPreviewCache.get(p.number),quantity:p.quantity}:await getExtraPart(p.number,p.quantity));
     if(!dialog.open)return;
-    addJob(template,quote,extraParts,extraLabor,extraValuesNow.nonStockParts);
+    addJob(template,quote,extraParts,extraLabor,extraValuesNow.nonStockParts,editingJob,{base_definition:structuredClone(template.definition),labor_lines:extraValuesNow.laborLines});
     dialog.close();section.scrollIntoView({block:'nearest'});
    }catch(e){if(dialog.open)note.textContent=e.message;}
    finally{
@@ -235,13 +262,33 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
   dialog.showModal();
   search.focus();
   try{
-   const loaded=await load();
+   let loaded;
+   if(editingJob){
+    const d=structuredClone(editingJob.application?.base_definition||editingJob.definition);
+    let labor=[...(editingJob.application?.labor_lines||[])];
+    if(d.labor_basis==='fixed'){
+     const baseLabor=d.labor_lines||[{description:'Additional labor',charge:d.labor_charge,estimated_hours:0}];
+     labor=[...baseLabor,...labor];
+     d.expected_hours=Math.round(Math.max(0,Number(d.expected_hours)-baseLabor.reduce((n,l)=>n+Number(l.estimated_hours||0),0))*1000)/1000;d.labor_charge=0;d.labor_lines=[];
+    }
+    loaded=[{id:editingJob.template_id||editingJob.instance_id,version:editingJob.template_version,definition:d}];
+    categories.hidden=search.hidden=select.hidden=catalogLink.hidden=true;
+    // Set the saved selection before rendering; catalog edits never replace this copy.
+    templates=loaded;select.value=loaded[0].id;loading=false;filter();
+    for(const p of editingJob.application?.extra_parts||[])addonRow('stock',{number:p.part_number,quantity:p.quantity});
+    for(const p of editingJob.application?.non_stock_parts||[])addonRow('nonstock',{description:p.description,total:p.total});
+    for(const l of labor)addonRow('labor',{description:l.description,charge:l.charge,time:l.estimated_hours||0});
+    if(!editingJob.application)note.textContent='Editing this saved package. Earlier standalone part add-ons remain regular estimate entries.';
+    previewQuantities();return;
+   }
+   loaded=await load();
    if(!dialog.open)return;
    templates=loaded;loading=false;
    filter();
    search.addEventListener('input',filter);
   }catch(e){note.textContent='Catalog unavailable: '+e.message;}
  };
+ window.shopPrebuiltApply.openCurrent=()=>openPicker();
  button.onclick=window.shopPrebuiltApply.openCurrent;
  window.dispatchEvent(new CustomEvent('longshift:prebuilt-ready'));
 }};

@@ -89,5 +89,11 @@ const multiJob={schema_version:2,instance_id:crypto.randomUUID(),definition:mult
 await one('update shop_repair_orders set estimate_prebuilt_jobs=$1,estimate_parts_total=144,prebuilt_expected_updated_at=$2 where id=$3 returning *',[JSON.stringify([multiJob]),multiRO.updated_at,multiRO.id]);
 const reloaded=await one('select * from shop_repair_orders where id=$1',[multiRO.id]);
 assert.equal(Number(reloaded.estimate_prebuilt_labor_total),30);assert.equal(Number(reloaded.estimate_prebuilt_parts_total),90);assert.equal(Number(reloaded.estimate_parts_total),144);assert.equal(reloaded.estimate_prebuilt_jobs[0].definition.lines[0].quantity,6);assert.equal(reloaded.estimate_prebuilt_jobs[0].definition.labor_lines[1].description,'Check belts');assert.equal(Number(reloaded.estimate_prebuilt_jobs[0].quote.expectedHours),1.05);
+const savedInstance=reloaded.estimate_prebuilt_jobs[0];savedInstance.application={base_definition:multiDefinition,labor_lines:[],extra_parts:[],non_stock_parts:[],notes_block:'QA instance notes'};
+await one('update shop_repair_orders set estimate_prebuilt_jobs=$1,prebuilt_expected_updated_at=$2 where id=$3 returning *',[JSON.stringify([savedInstance]),reloaded.updated_at,multiRO.id]);
+const metadataSaved=await one('select * from shop_repair_orders where id=$1',[multiRO.id]);assert.equal(metadataSaved.estimate_prebuilt_jobs[0].application.notes_block,'QA instance notes');
+await one('update shop_repair_orders set estimate_prebuilt_jobs=$1,estimate_parts_total=54,prebuilt_expected_updated_at=$2 where id=$3 returning *',['[]',metadataSaved.updated_at,multiRO.id]);
+const afterRemoval=await one('select * from shop_repair_orders where id=$1',[multiRO.id]);assert.equal(Number(afterRemoval.estimate_prebuilt_labor_total),0);assert.equal(Number(afterRemoval.estimate_prebuilt_parts_total),0);assert.equal(Number(afterRemoval.estimate_parts_total),54,'unrelated parts survive package removal');
+console.log('Saved instance metadata and removal retain unrelated parts and reconcile revenue.');
 console.log('Saved estimate: reduced oil, increased filter, multiple described labor lines, combined planned time and regular add-on parts survive reload.');
 await db.close();console.log('Prebuilt database: rerunnable migration, exact retry, stale edits, input validation, writer read-only catalog and tenant isolation passed.');
