@@ -1,0 +1,25 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+function element(){return {value:'',checked:false,hidden:false,children:[],append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]}};}
+const ids=Object.fromEntries(['prebuilt-status','prebuilt-list','prebuilt-new','prebuilt-refresh','prebuilt-archived','prebuilt-search','prebuilt-mode','prebuilt-retry'].map(id=>[id,element()]));
+const jobs=[{id:'a',version:1,definition:{name:'Oil service',mode:'flat',base_price:89.95,expected_hours:.5,lines:[{description:'Oil filter',part_number:'OF123'}]}},{id:'b',version:2,definition:{name:'Diesel service',mode:'mixed',base_price:150,expected_hours:1,lines:[]}}];
+let writes=0;
+const query={select(){return this},eq(){return this},order(){return this},limit(){return this},then(resolve){return Promise.resolve({data:jobs}).then(resolve)}};
+const document={getElementById:id=>ids[id],createElement:element};
+const window={trackRightAuthReady:Promise.resolve({role:'service_writer',shopId:'test',user:{id:'writer'}}),trackRightCan:()=>true,trackRightSupabase:{from:()=>query,rpc(){writes++}}};
+await vm.runInNewContext(fs.readFileSync(new URL('../pages/Shop/prebuilt-jobs.js',import.meta.url),'utf8'),{window,document,localStorage:{getItem:()=>null},URLSearchParams,location:{search:''},crypto});
+const cards=()=>ids['prebuilt-list'].children;
+assert.equal(cards().length,2);
+assert.equal(ids['prebuilt-new'].hidden,true,'writer cannot manage catalog');
+assert.equal(cards()[0].children[2].textContent,'$89.95 base price');
+assert.equal(cards()[0].children.length,4,'management actions stay hidden for writer');
+ids['prebuilt-search'].value='of123';ids['prebuilt-search'].oninput();
+assert.equal(cards().length,1,'search finds stock part number');
+ids['prebuilt-mode'].value='mixed';ids['prebuilt-mode'].onchange();
+assert.equal(cards().length,0,'pricing and search combine');
+assert.match(ids['prebuilt-status'].textContent,/No matching/);
+ids['prebuilt-search'].value='';ids['prebuilt-search'].oninput();
+assert.equal(cards().length,1);assert.equal(cards()[0].children[1].textContent,'Diesel service');
+assert.equal(writes,0,'browsing filters never writes records');
+console.log('Prebuilt catalog: job/part search, pricing filter, empty results, readable price, management permissions and no writes passed.');
