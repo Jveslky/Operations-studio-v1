@@ -1,6 +1,7 @@
 (function(){
 'use strict';
 const M={sales:['Sales before tax','$'],billed:['Billed including tax','$'],collections:['Net collections including tax','$'],labor:['Gross labor revenue','$'],parts:['Gross parts revenue','$'],adjustments:['Fees less discounts','$'],tax:['Sales tax billed','$'],package_labor:['Prebuilt labor revenue','$'],invoices:['Invoices issued','count'],average:['Average invoice before tax','$'],new_ros:['New repair orders','count'],purchases:['Supplier bills including tax','$'],receipts:['Deliveries received','count'],received_cost:['Received stock cost before tax','$'],inspections:['Inspections completed','count'],authorizations:['Authorizations recorded','count'],billed_hours:['Hourly labor billed','hours'],planned_hours:['Prebuilt planned time','hours']};
+const METRIC_COLORS={sales:'#7869a4',billed:'#7869a4',collections:'#389b91',labor:'#d96326',parts:'#4f89b0',adjustments:'#68717a',package_labor:'#b94c18'};
 const COLORS=['#d96326','#4f89b0','#389b91','#7869a4','#a07639','#445967'];
 const presets=()=>[
  {id:'sales',name:'Sales trend',metrics:['sales'],type:'line'},
@@ -21,7 +22,7 @@ function aggregate(rows,group='day'){
   const b=buckets.get(key)||{label:key};for(const k of Object.keys(M))if(k!=='average')b[k]=row[k]===null||b[k]===null?null:(b[k]||0)+Number(row[k]||0);buckets.set(key,b);
  }return [...buckets.values()].map(b=>({...b,average:b.invoices?b.sales/b.invoices:null}));
 }
-function indexed(values){const base=values.find(v=>v!=null&&v!==0);return values.map(v=>base==null||v==null?null:v/Math.abs(base)*100);}
+function indexed(values){const base=values.find(v=>v!=null&&v!==0);return values.map(v=>base==null||v==null?null:v/base*100);}
 window.shopOwnerMetricsModel={metrics:M,aggregate,indexed,presets};
 if(typeof document==='undefined')return;
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;};
@@ -77,8 +78,8 @@ async function mount(){
   const step=(horizontal?ih:iw)/Math.max(rows.length,1),position=i=>(horizontal?T:L)+step*(i+.5);
   for(let i=0;i<rows.length;i++){if(!horizontal&&i%Math.max(1,Math.ceil(rows.length/6))!==0)continue;const text=svgEl('text',horizontal?{x:L-8,y:position(i)+4,'text-anchor':'end'}:{x:position(i),y:H-B+20,'text-anchor':'middle'});text.textContent=rows[i].label.length>20?rows[i].label.slice(0,19)+'…':rows[i].label;svg.append(text);}
   if(['line','area'].includes(chart.type)){
-   series.forEach((s,n)=>{let d='',segment=[];const flush=()=>{if(!segment.length)return;const path=segment.map((p,i)=>(i?'L':'M')+p.join(',')).join(' ');if(chart.type==='area'){svg.append(svgEl('path',{d:path+` L${segment.at(-1)[0]},${scale(0)} L${segment[0][0]},${scale(0)} Z`,fill:COLORS[n],opacity:.12}));}svg.append(svgEl('path',{d:path,fill:'none',stroke:COLORS[n],'stroke-width':2.5}));segment=[];};s.values.forEach((v,i)=>{if(v==null){flush();return;}segment.push([position(i),scale(v)]);const c=svgEl('circle',{cx:position(i),cy:scale(v),r:3,fill:COLORS[n]});const t=svgEl('title');t.textContent=rows[i].label+' · '+s.label+': '+value(v,chart.indexed?'index':s.unit);c.append(t);svg.append(c);});flush();});
-  }else rows.forEach((r,i)=>{let positive=0,negative=0;series.forEach((s,n)=>{const v=s.values[i];if(v==null)return;let from=0,to=v;if(stack){from=v>=0?positive:negative;to=from+v;if(v>=0)positive=to;else negative=to;}const size=step*.72/(stack?1:series.length),cross=position(i)-step*.36+(stack?0:n*size);const rect=svgEl('rect',horizontal?{x:Math.min(scale(from),scale(to)),y:cross,width:Math.max(.5,Math.abs(scale(to)-scale(from))),height:Math.max(1,size-1),fill:COLORS[n]}:{x:cross,y:Math.min(scale(from),scale(to)),width:Math.max(1,size-1),height:Math.max(.5,Math.abs(scale(to)-scale(from))),fill:COLORS[n]});const title=svgEl('title');title.textContent=r.label+' · '+s.label+': '+value(v,chart.indexed?'index':s.unit);rect.append(title);svg.append(rect);});});
+   series.forEach((s,n)=>{let d='',segment=[];const flush=()=>{if(!segment.length)return;const path=segment.map((p,i)=>(i?'L':'M')+p.join(',')).join(' ');if(chart.type==='area'){svg.append(svgEl('path',{d:path+` L${segment.at(-1)[0]},${scale(0)} L${segment[0][0]},${scale(0)} Z`,fill:s.color||COLORS[n],opacity:.12}));}svg.append(svgEl('path',{d:path,fill:'none',stroke:s.color||COLORS[n],'stroke-width':2.5}));segment=[];};s.values.forEach((v,i)=>{if(v==null){flush();return;}segment.push([position(i),scale(v)]);const c=svgEl('circle',{cx:position(i),cy:scale(v),r:3,fill:s.color||COLORS[n]});const t=svgEl('title');t.textContent=rows[i].label+' · '+s.label+': '+value(v,chart.indexed?'index':s.unit);c.append(t);svg.append(c);});flush();});
+  }else rows.forEach((r,i)=>{let positive=0,negative=0;series.forEach((s,n)=>{const v=s.values[i];if(v==null)return;let from=0,to=v;if(stack){from=v>=0?positive:negative;to=from+v;if(v>=0)positive=to;else negative=to;}const size=step*.72/(stack?1:series.length),cross=position(i)-step*.36+(stack?0:n*size);const rect=svgEl('rect',horizontal?{x:Math.min(scale(from),scale(to)),y:cross,width:Math.max(.5,Math.abs(scale(to)-scale(from))),height:Math.max(1,size-1),fill:s.color||COLORS[n]}:{x:cross,y:Math.min(scale(from),scale(to)),width:Math.max(1,size-1),height:Math.max(.5,Math.abs(scale(to)-scale(from))),fill:s.color||COLORS[n]});const title=svgEl('title');title.textContent=r.label+' · '+s.label+': '+value(v,chart.indexed?'index':s.unit);rect.append(title);svg.append(rect);});});
  }
  function render(){
   if(!data)return;grid.replaceChildren();kpis.replaceChildren();grid.style.setProperty('--metric-columns',config.columns);
@@ -91,13 +92,17 @@ async function mount(){
    if(!c.source)controls.append(select('Group',[['day','Daily'],['week','Weekly'],['month','Monthly']],c.group||'week',v=>{c.group=v;save();render();}));
    if(['bar','stacked'].includes(c.type))controls.append(select('Orientation',[['vertical','Vertical'],['horizontal','Horizontal']],c.orientation||'vertical',v=>{c.orientation=v;save();render();}));card.append(controls);
    const rows=c.source?(data[c.source]||[]):aggregate(data.daily,c.group||'week');
-   const series=c.source?[{label:c.name,unit:['workload','packages','inventory'].includes(c.source)?'count':'$',values:rows.map(r=>r.value)}]:c.metrics.map(k=>({label:M[k][0],unit:M[k][1],values:rows.map(r=>r[k])}));if(c.indexed)series.forEach(s=>s.values=indexed(s.values));
+   const series=c.source?[{label:c.name,unit:['workload','packages','inventory'].includes(c.source)?'count':'$',values:rows.map(r=>r.value)}]:c.metrics.map(k=>({label:M[k][0],unit:M[k][1],color:METRIC_COLORS[k],values:rows.map(r=>r[k])}));if(c.indexed)series.forEach(s=>s.values=indexed(s.values));
    card.append(el('small',c.source&&['workload','aging','inventory','payable_aging'].includes(c.source)?'Current snapshot · independent of the selected dates':`${data.start} through ${data.end} · ${data.timezone}${c.indexed?' · Indexed: first nonzero = 100':''}`));
-   const legend=el('div',null,'metric-legend');series.forEach((s,i)=>{const label=el('span',s.label);label.style.setProperty('--series',COLORS[i]);legend.append(label);});card.append(legend);
+   const legend=el('div',null,'metric-legend');series.forEach((s,i)=>{const label=el('span',s.label);label.style.setProperty('--series',s.color||COLORS[i]);legend.append(label);});card.append(legend);if(c.type==='stacked'&&c.metrics?.some(k=>!['labor','parts','adjustments'].includes(k)))card.append(el('small','Selected metrics may overlap. Stacking them does not represent additional sales.'));
    if(!rows.length)card.append(el('p','No records for this view.'));
    else {const graph=el('div',null,'metric-chart');card.append(graph);draw(graph,rows,series,c);}
    const details=el('details');details.open=c.type==='table';details.append(el('summary','View exact values'));const wrap=el('div',null,'metric-table'),table=el('table'),tr=el('tr');tr.append(el('th',c.source?'Category':'Period'));series.forEach(s=>tr.append(el('th',s.label+(c.indexed?' · index':''))));const thead=el('thead');thead.append(tr);table.append(thead);const tbody=el('tbody');rows.forEach((r,i)=>{const row=el('tr');row.append(el('th',r.label));series.forEach(s=>row.append(el('td',value(s.values[i],c.indexed?'index':s.unit))));tbody.append(row);});table.append(tbody);wrap.append(table);details.append(wrap);card.append(details);
-   const a=el('a','Open source records (full list)','metric-source');a.href=c.source==='inventory'?'inventory.html':c.source==='suppliers'||c.source==='payable_aging'?'accounts-payable.html':c.source==='workload'?'repair-orders.html':c.source==='packages'?'prebuilt-jobs.html':'invoices.html';card.append(a);grid.append(card);
+   const sources=new Map();
+   if(c.source){const inventory=c.source==='inventory',ap=['suppliers','payable_aging'].includes(c.source),ro=c.source==='workload',packages=c.source==='packages';sources.set(inventory?'inventory.html':ap?'accounts-payable.html':ro?'repair-orders.html':packages?'prebuilt-jobs.html':'invoices.html',inventory?'Inventory':ap?'Supplier bills':ro?'Repair orders':packages?'Prebuilt catalog':'Invoices');}
+   else for(const metric of c.metrics){const ap=metric==='purchases',inventory=['receipts','received_cost'].includes(metric),ro=['new_ros','authorizations','inspections'].includes(metric);sources.set(ap?'accounts-payable.html':inventory?'inventory.html':ro?'repair-orders.html':'invoices.html',ap?'Supplier bills':inventory?'Inventory & receiving':ro?'Repair orders':'Invoices');}
+   for(const [href,title] of sources){const a=el('a','Open '+title.toLowerCase()+' (full list)','metric-source');a.href=href;card.append(a);}
+   grid.append(card);
   }
  }
  async function load(){
