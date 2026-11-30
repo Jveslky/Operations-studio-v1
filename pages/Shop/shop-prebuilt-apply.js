@@ -23,7 +23,7 @@ window.shopPrebuiltApply={async mount({order,stockEditor,fields,changed}){
    }
    if(job.schema_version===2){
     for(const [label,action] of [['Edit',()=>openPicker(job)],['Remove',()=>removeJob(job)]]){
-     const control=document.createElement('button');control.type='button';control.textContent=label;control.setAttribute('aria-label',label+' '+name.textContent);control.onclick=action;item.append(control);
+     const control=document.createElement('button');control.type='button';control.className='ro-prebuilt-action '+(label==='Edit'?'ro-prebuilt-edit':'ro-prebuilt-remove');control.textContent=label;control.setAttribute('aria-label',label+' '+name.textContent);control.onclick=action;item.append(control);
     }
    }
    jobs.append(item);
