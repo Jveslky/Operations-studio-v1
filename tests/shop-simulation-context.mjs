@@ -1,6 +1,6 @@
 import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
 const source=fs.readFileSync(new URL('../js/auth.js',import.meta.url),'utf8');
-const shop='73e2a001-2026-4000-8000-000000001000',host='test-pilot-offline-candidate.long-shift-test.pages.dev';
+const shop='73e2a002-2026-4000-8000-000000001000',host='test-pilot-offline-candidate.long-shift-test.pages.dev';
 async function run({hostname=host,search='',storage=new Map(),allowed=true}={}){
  const queries=[],redirects=[];let selected;
  const client={auth:{getSession:async()=>({data:{session:{user:{id:'fixture-owner',user_metadata:{}}}}}),onAuthStateChange(){}},from(table){const filters=[];const q={select(){return q},eq(k,v){filters.push(['eq',k,v]);return q},neq(k,v){filters.push(['neq',k,v]);return q},limit(){return q},async maybeSingle(){queries.push({table,filters});if(table==='platform_users')return {data:null};selected=filters.some(([op,k,v])=>op==='eq'&&k==='shop_id'&&v===shop);return {data:selected&&!allowed?null:{shop_id:selected?shop:'qa-shop',role:'owner',shops:{name:'Fixture'}}}}};return q;}};

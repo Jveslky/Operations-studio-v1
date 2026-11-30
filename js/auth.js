@@ -109,7 +109,7 @@
         }
 
         // Test-only, explicitly selected fixture workspace. Membership and RLS still authorize every record.
-        const simulationShop = "73e2a001-2026-4000-8000-000000001000";
+        const simulationShop = "73e2a002-2026-4000-8000-000000001000";
         const simulationHost = window.location.hostname === "test-pilot-offline-candidate.long-shift-test.pages.dev";
         let useSimulation = false;
         if (simulationHost) {
@@ -120,7 +120,7 @@
                 useSimulation = sessionStorage.getItem("longshift.test.simulation-shop") === simulationShop;
             } catch (_) { useSimulation = choice === "year"; }
         }
-        let membershipQuery = client.from("shop_members").select("*, shops(id, name)").eq("user_id", user.id).eq("is_active", true);
+        let membershipQuery = client.from("shop_members").select("*, shops(id, name)").eq("user_id", user.id).eq("is_active", true).neq("shop_id", "73e2a001-2026-4000-8000-000000001000");
         membershipQuery = useSimulation ? membershipQuery.eq("shop_id", simulationShop) : membershipQuery.neq("shop_id", simulationShop);
         let { data: membership, error: membershipError } = await membershipQuery.limit(1).maybeSingle();
         if (useSimulation && !membership) {
