@@ -54,14 +54,26 @@
     }
 
     async function renderInspections() {
-        const [inspectionResult, itemResult] = await Promise.all([
-            client.from("shop_inspections").select("id, title, status, created_at, created_by, completed_at").eq("shop_id", context.shopId).eq("repair_order_id", orderId).neq("status", "archived").order("created_at", { ascending: false }),
-            client.from("shop_inspection_items").select("id, inspection_id, section_title, item_label, is_required, response, response_label, response_set_name, response_options, notes, sort_order").eq("shop_id", context.shopId).order("sort_order")
-        ]);
-        if (inspectionResult.error || itemResult.error) throw inspectionResult.error || itemResult.error;
-        inspectionRecords = inspectionResult.data;
-        const inspectionIds = new Set(inspectionRecords.map(function (inspection) { return inspection.id; }));
-        inspectionItems = itemResult.data.filter(function (item) { return inspectionIds.has(item.inspection_id); });
+        const inspectionResult = await client.from("shop_inspections")
+            .select("id, title, status, created_at, created_by, completed_at")
+            .eq("shop_id", context.shopId).eq("repair_order_id", orderId)
+            .neq("status", "archived").order("created_at", { ascending: false });
+        if (inspectionResult.error) throw inspectionResult.error;
+        inspectionRecords = inspectionResult.data || [];
+        inspectionItems = [];
+        // Scope before pagination: other ROs' checklist rows must never consume this page's API limit.
+        for (let batch = 0; batch < inspectionRecords.length; batch += 50) {
+            const ids = inspectionRecords.slice(batch, batch + 50).map(inspection => inspection.id);
+            for (let offset = 0; ; offset += 500) {
+                const result = await client.from("shop_inspection_items")
+                    .select("id, inspection_id, section_title, item_label, is_required, response, response_label, response_set_name, response_options, notes, sort_order")
+                    .eq("shop_id", context.shopId).in("inspection_id", ids)
+                    .order("sort_order").order("id").range(offset, offset + 499);
+                if (result.error) throw result.error;
+                inspectionItems.push(...(result.data || []));
+                if ((result.data || []).length < 500) break;
+            }
+        }
         inspectionList.replaceChildren();
         if (!inspectionRecords.length) {
             const empty = document.createElement("p");
