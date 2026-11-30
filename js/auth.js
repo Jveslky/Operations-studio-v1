@@ -108,13 +108,26 @@
             return context;
         }
 
-        let { data: membership, error: membershipError } = await client
-            .from("shop_members")
-            .select("*, shops(id, name)")
-            .eq("user_id", user.id)
-            .eq("is_active", true)
-            .limit(1)
-            .maybeSingle();
+        // Test-only, explicitly selected fixture workspace. Membership and RLS still authorize every record.
+        const simulationShop = "73e2a001-2026-4000-8000-000000001000";
+        const simulationHost = window.location.hostname === "test-pilot-offline-candidate.long-shift-test.pages.dev";
+        let useSimulation = false;
+        if (simulationHost) {
+            const choice = new URLSearchParams(window.location.search).get("shopSimulation");
+            try {
+                if (choice === "year") sessionStorage.setItem("longshift.test.simulation-shop", simulationShop);
+                if (choice === "off") sessionStorage.removeItem("longshift.test.simulation-shop");
+                useSimulation = sessionStorage.getItem("longshift.test.simulation-shop") === simulationShop;
+            } catch (_) { useSimulation = choice === "year"; }
+        }
+        let membershipQuery = client.from("shop_members").select("*, shops(id, name)").eq("user_id", user.id).eq("is_active", true);
+        membershipQuery = useSimulation ? membershipQuery.eq("shop_id", simulationShop) : membershipQuery.neq("shop_id", simulationShop);
+        let { data: membership, error: membershipError } = await membershipQuery.limit(1).maybeSingle();
+        if (useSimulation && !membership) {
+            try { sessionStorage.removeItem("longshift.test.simulation-shop"); } catch (_) {}
+            window.location.replace(`${loginPath.replace(/login\.html(?:\?.*)?$/, "")}pages/Shop/shop-dashboard.html?shopSimulation=off`);
+            return null;
+        }
 
         if (!membership && user.user_metadata?.shop_name) {
             const { error: bootstrapError } = await client.rpc("bootstrap_my_shop", {
@@ -151,6 +164,7 @@
             platformRole,
             membership: membership || null,
             shopId: membership?.shop_id || null,
+            isSimulationShop: useSimulation,
             role: membership?.role || null,
             shop: membership?.shops || null
         };
@@ -165,7 +179,7 @@
         };
         if (!applyShopPageAccess(context)) return null;
         document.documentElement.dataset.authReady = "true";
-        if (window.trackRightCan("settings.manage")) addShopSettingsMenu();
+        if (!context.isSimulationShop && window.trackRightCan("settings.manage")) addShopSettingsMenu();
         addAccountControls(context);
         document.body.style.visibility = "visible";
         return context;
@@ -406,11 +420,24 @@
         } else if (context.workspace === "platform") {
             addLink("Development", `${rootPath}pages/Admin/development-dashboard.html`);
         } else {
-            if (window.trackRightCan("users.manage")) {
+            if (!context.isSimulationShop && window.trackRightCan("users.manage")) {
                 addLink("Users", `${rootPath}pages/Admin/users.html`);
             }
-            if (window.trackRightCan("settings.manage")) {
+            if (!context.isSimulationShop && window.trackRightCan("settings.manage")) {
                 addLink("Shop Settings", `${rootPath}pages/Shop/shop-settings.html`);
+            }
+        }
+
+        if (context.workspace === "shop" && window.location.hostname === "test-pilot-offline-candidate.long-shift-test.pages.dev") {
+            addLink(context.isSimulationShop ? "Return to QA shop" : "Explore simulated shop · 1,000 ROs", `${rootPath}pages/Shop/shop-dashboard.html?shopSimulation=${context.isSimulationShop ? "off" : "year"}`);
+            if (context.isSimulationShop) {
+                const banner = document.createElement("aside");
+                banner.setAttribute("aria-label", "Simulation workspace");
+                banner.style.cssText = "margin:12px 24px;padding:12px 16px;border:1px solid #d8b568;border-radius:7px;background:#fff3d9;color:#61451c;display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap;font-size:13px";
+                const note = document.createElement("span");
+                note.textContent = "SIMULATION SHOP · 1,000 fictitious ROs · November 2025–November 2026 · Test only";
+                const exit = document.createElement("a");exit.href = `${rootPath}pages/Shop/shop-dashboard.html?shopSimulation=off`;exit.textContent = "Return to QA shop";exit.style.color = "#315f80";
+                banner.append(note, exit);header.after(banner);
             }
         }
 
