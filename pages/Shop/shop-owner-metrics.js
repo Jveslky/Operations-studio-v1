@@ -43,6 +43,7 @@ const value=(n,unit)=>n==null?'Unavailable':unit==='$'?money(n):Number(n).toLoca
 function select(label,options,selected,onchange){const l=el('label',label),s=el('select');for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o);}s.value=selected;s.onchange=()=>onchange(s.value);l.append(s);return l;}
 async function mount(){
  const ctx=await window.trackRightAuthReady;if(ctx.role!=='owner')return;
+ await window.trackRightShopAppearanceReady;
  const root=el('section',null,'owner-metrics');root.setAttribute('aria-label','Owner metrics');const main=document.querySelector('main');if(!main)return;main.append(root);
  const simulation=new URLSearchParams(location.search).get('metrics')==='simulation';
  const navigation=el('nav',null,'metrics-navigation');navigation.setAttribute('aria-label','Dashboard view');
@@ -50,7 +51,8 @@ async function mount(){
  main.querySelector('.shop-dashboard-intro').after(navigation);
  // Hide only our containing workspace: existing role-controlled sections keep their own hidden state.
  const overview=el('div');for(const section of [...main.querySelectorAll('[data-dashboard-section]')])overview.append(section);navigation.after(overview);
- function showAnalytics(show){root.hidden=!show;overview.hidden=show;overviewButton.setAttribute('aria-pressed',String(!show));analyticsButton.setAttribute('aria-pressed',String(show));const url=new URL(location.href);if(show)url.searchParams.set('view','analytics');else url.searchParams.delete('view');history.replaceState(null,'',url);}
+ const pageTitle=main.querySelector('#shop-dashboard-title'),pageDescription=main.querySelector('#shop-dashboard-description');
+ function showAnalytics(show){pageTitle.textContent=show?'Owner analytics':'Shop overview';pageDescription.textContent=show?'Explore shop performance and customize your charts.':'Your shop at a glance. Pick up where the work left off.';root.hidden=!show;overview.hidden=show;overviewButton.setAttribute('aria-pressed',String(!show));analyticsButton.setAttribute('aria-pressed',String(show));const url=new URL(location.href);if(show)url.searchParams.set('view','analytics');else url.searchParams.delete('view');history.replaceState(null,'',url);}
  overviewButton.onclick=()=>showAnalytics(false);analyticsButton.onclick=()=>showAnalytics(true);
  showAnalytics(simulation||new URLSearchParams(location.search).get('view')==='analytics');
  if(simulation){const banner=el('p','SIMULATED YEAR · 2025 · 1,000 repair orders. Fictitious review data; no shop records were created or changed.','metrics-simulation');const back=el('a','Return to shop analytics');back.href='shop-dashboard.html?view=analytics';banner.append(back);root.append(banner);}
