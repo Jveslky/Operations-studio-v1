@@ -1,9 +1,9 @@
 {
-  "total": 62450,
+  "total": 62453,
   "files": 369,
   "application": 49934,
   "database": 8376,
-  "tests": 4140,
+  "tests": 4143,
   "modules": {
     "Shop": 27528,
     "Mobile": 9364,
@@ -13,6 +13,6 @@
     "Shared": 5387
   },
   "branch": "test/pilot-offline-candidate",
-  "updated_at": "2026-11-30T03:31:07.177574+00:00",
-  "commit": "169b73cb59e4f7c8bfef44bc420bf7c25a96436d"
+  "updated_at": "2026-11-30T03:37:59.669780+00:00",
+  "commit": "85374a37db81c997c6505b8e49def6c9bff7019b"
 }
