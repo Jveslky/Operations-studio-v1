@@ -130,14 +130,14 @@
 
 .ro-prebuilt-dialog > fieldset > .prebuilt-actions { grid-column:1/-1; justify-content:flex-start; flex-wrap:wrap; }
 
-/* Applied packages use the same compact, outlined controls as the estimate. */
+/* Applied packages use compact, filled Shop controls. */
 .ro-prebuilt-picker .ro-prebuilt-jobs li { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; align-items:center; gap:8px; padding:10px 12px; }
 .ro-prebuilt-picker .ro-prebuilt-jobs li strong { min-width:0; overflow-wrap:anywhere; }
 .ro-prebuilt-picker .ro-prebuilt-jobs li > span { margin-right:8px; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.ro-prebuilt-picker .ro-prebuilt-action { box-sizing:border-box; min-height:36px; padding:7px 12px; border:1px solid #b8c7d1; border-radius:6px; background:#fff; color:#294b5c; font:inherit; font-size:13px; font-weight:700; line-height:1.4; cursor:pointer; transition:background .15s ease,border-color .15s ease; }
-.ro-prebuilt-picker .ro-prebuilt-edit:hover:not(:disabled) { background:#e9f1f6; border-color:#7fa6ba; }
-.ro-prebuilt-picker .ro-prebuilt-remove { color:#8b4939; border-color:#d6c5be; }
-.ro-prebuilt-picker .ro-prebuilt-remove:hover:not(:disabled) { background:#fff3ee; border-color:#ba8977; }
+.ro-prebuilt-picker .ro-prebuilt-action { box-sizing:border-box; min-height:36px; padding:7px 12px; border:1px solid #68717a; border-radius:6px; background:#68717a; color:#fff; font:inherit; font-size:13px; font-weight:700; line-height:1.4; cursor:pointer; transition:background .15s ease,border-color .15s ease; }
+.ro-prebuilt-picker .ro-prebuilt-edit:hover:not(:disabled) { background:#555e67; border-color:#555e67; }
+.ro-prebuilt-picker .ro-prebuilt-remove { background:#a34f3d; color:#fff; border-color:#a34f3d; }
+.ro-prebuilt-picker .ro-prebuilt-remove:hover:not(:disabled) { background:#8c4232; border-color:#8c4232; }
 .ro-prebuilt-picker .ro-prebuilt-action:focus-visible { outline:3px solid #68a7af; outline-offset:2px; }
 .ro-prebuilt-picker .ro-prebuilt-action:disabled { opacity:.55; cursor:default; }
 @media(max-width:600px) {
