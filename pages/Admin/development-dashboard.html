@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Development Home | Long Shift</title>
-    <link rel="stylesheet" href="../../css/base.css"><link rel="stylesheet" href="../../css/development-dashboard.css">
+    <link rel="stylesheet" href="../../css/base.css"><link rel="stylesheet" href="../../css/development-dashboard.css?v=feedback-1">
 </head>
 <body>
     <aside class="dev-sidebar" aria-label="Development navigation">
         <a class="dev-brand" href="development-dashboard.html"><span>Long Shift</span><small>Development</small></a>
-        <nav class="dev-nav"><a class="active" href="#overview">Overview</a><a href="#modules">Modules</a><a href="#build-status">Build status</a><a href="#backlog">Backlog</a><a href="#services">Services</a><a href="#notes">Notes</a></nav>
+        <nav class="dev-nav"><a class="active" href="#overview">Overview</a><a href="#modules">Modules</a><a href="#build-status">Build status</a><a href="#pilot-feedback">Pilot feedback</a><a href="#backlog">Backlog</a><a href="#services">Services</a><a href="#notes">Notes</a></nav>
         <div class="dev-sidebar-section"><p>Open workspace</p><a href="../Shop/shop-dashboard.html">Shop</a><a href="../Mobile/MobileDashboard.html">Mobile Service</a><a href="../PersonalFleet/Personaldashboard.html">Personal Fleet</a><p>Concept pages · browser-local</p><a href="../CommercialFleet/index.html">Commercial Fleet concept</a><a href="../SnowDesk/index.html">Snow Desk concept</a><a href="shop-beta-invites.html">Shop beta invites</a><a href="personal-fleet-invites.html">Fleet beta invites</a><a href="users.html">Shop users</a><a href="../../index.html">Public landing</a></div>
         <div class="dev-sidebar-footer"><span class="status-dot" id="sidebar-status-dot"></span><span id="sidebar-status">Checking platform</span></div>
     </aside>
     <div class="dev-shell">
         <header class="dev-header"><button class="mobile-menu-button" id="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded="false">☰</button><div><p class="eyebrow">OWNER WORKSPACE</p><h1>Development Home</h1></div><div class="header-context"><span id="current-date"></span></div></header>
         <main id="development-dashboard">
-            <section class="hero" id="overview"><div><p class="eyebrow">LONG SHIFT PLATFORM</p><h2>Build what matters next.</h2><p class="hero-copy">One place to see project progress, unfinished connections, system health, and the next piece of work.</p></div><div class="hero-focus"><span>Current focus</span><strong id="current-focus">Shop baseline and pilot readiness</strong><small id="focus-detail">Payments verified and live · customer billing / NET QA next</small></div></section>
+            <section class="hero" id="overview"><div><p class="eyebrow">LONG SHIFT PLATFORM</p><h2>Build what matters next.</h2><p class="hero-copy">One place to see project progress, unfinished connections, system health, and the next piece of work.</p></div><div class="hero-focus"><span>Current focus</span><strong id="current-focus">Shop baseline and pilot readiness</strong><small id="focus-detail">Pilot preparation · external payments recorded manually; Stripe integration deferred</small></div></section>
             <section class="metric-grid" aria-label="Project metrics">
                 <article class="metric-card readiness"><span class="metric-label">Deployment readiness</span><strong id="metric-readiness">0%</strong><small id="metric-readiness-detail">0 of 0 checks complete</small></article>
                 <article class="metric-card"><span class="metric-label">Modules tracked</span><strong id="metric-modules">0</strong><small id="metric-modules-detail">0 deployment stages complete</small></article>
@@ -36,7 +36,22 @@
                 <article class="panel attention-panel"><div class="panel-heading"><div><p class="eyebrow">ATTENTION NEEDED</p><h2>What needs work</h2></div><span class="count-badge" id="attention-count">0</span></div><div class="attention-list" id="attention-list"></div></article>
                 <article class="panel next-move-panel"><div class="panel-heading"><div><p class="eyebrow">NEXT MOVE</p><h2 id="next-move-title">Loading current priority</h2></div><span class="status-chip working" id="next-move-module">In progress</span></div><p class="next-task" id="next-move-task">Identifying the next incomplete deployment requirement.</p><div class="next-move-details"><div><span>Blocking dependency</span><strong id="next-move-dependency">None recorded</strong></div><div><span>Last completed</span><strong id="next-move-completed">Loading recent work</strong></div></div><div class="panel-actions"><a class="primary-action" id="next-move-link" href="#modules">Open work area</a><a href="#modules">View launch gates ↓</a></div></article>
             </section>
-            <section id="modules" class="section-block"><div class="section-heading"><div><p class="eyebrow">DEPLOYMENT TRACKER</p><h2>Readiness by module and stage</h2></div><p>Every percentage is calculated from the visible checks below. Commercial Fleet and Snow Desk have browser-local concept pages; their launch gates remain planned and do not reduce active-release readiness.</p></div><div class="deployment-summary" id="deployment-summary"></div><div class="module-grid" id="module-grid"></div></section>
+            <section id="pilot-feedback" class="section-block panel" aria-labelledby="pilot-feedback-title" hidden>
+                <div class="panel-heading"><div><p class="eyebrow">FROM YOUR PILOT SHOPS</p><h2 id="pilot-feedback-title">Feedback inbox</h2></div><button id="feedback-refresh" class="secondary-button" type="button">Refresh feedback</button></div>
+                <p>Shop submissions arrive here automatically after they are saved. Urgent and high severity appear first. This inbox is not monitored as an emergency service.</p>
+                <div id="feedback-summary" class="feedback-summary"></div>
+                <div class="feedback-breakdown"><div><h3>By feedback type</h3><div id="feedback-types"></div></div><div><h3>By page</h3><div id="feedback-pages"></div></div></div>
+                <form id="feedback-filters" class="feedback-filters">
+                    <label>Status<select name="status"><option value="open">Open</option><option value="">All statuses</option><option value="new">New</option><option value="reviewing">Reviewing</option><option value="planned">Planned</option><option value="resolved">Resolved</option></select></label>
+                    <label>Type<select name="kind"><option value="">All types</option><option value="bug">Something isn’t working</option><option value="usability">Usability issue</option><option value="easier">Would be easier if…</option><option value="idea">Idea or suggestion</option><option value="general">General feedback</option></select></label>
+                    <label>Page<select name="page" id="feedback-page-filter"><option value="">All pages</option></select></label>
+                    <label>Severity<select name="severity"><option value="">All severities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+                    <button class="primary-action" type="submit">Apply filters</button>
+                </form>
+                <p id="feedback-owner-status" role="status"></p><div id="feedback-owner-list"></div>
+                <div class="panel-actions"><button id="feedback-previous" class="secondary-button" type="button">Previous</button><span id="feedback-page-status"></span><button id="feedback-next" class="secondary-button" type="button">Next</button></div>
+            </section>
+            <section id="modules" class="section-block"><div class="section-heading"><div><p class="eyebrow">DEPLOYMENT TRACKER</p><h2>Readiness by module and stage</h2></div><p>Readiness labels are manually maintained; they are not an automatic Live certification. Every percentage is calculated from the visible checks below. Commercial Fleet and Snow Desk have browser-local concept pages; their launch gates remain planned and do not reduce active-release readiness.</p></div><div class="deployment-summary" id="deployment-summary"></div><div class="module-grid" id="module-grid"></div></section>
             <section id="build-status" class="section-block"><div class="section-heading"><div><p class="eyebrow">BUILD HEALTH</p><h2>Systems and connections</h2></div><button class="secondary-button" id="refresh-health" type="button">Refresh checks</button></div><div class="health-grid" id="health-grid"></div></section>
             <section class="dashboard-grid lower-grid">
                 <article class="panel" id="backlog"><div class="panel-heading"><div><p class="eyebrow">PRIORITIZED BACKLOG</p><h2>Next pieces</h2></div><span class="count-badge" id="backlog-count">0</span></div><ol class="backlog-list" id="backlog-list"></ol></article>
@@ -58,6 +73,7 @@
         </main>
         <section class="access-denied" id="development-access-denied" hidden><p class="eyebrow">OWNER WORKSPACE</p><h1>Development dashboard restricted</h1><p>This page is reserved for the Long Shift project owner. Use an operational workspace instead.</p><div class="panel-actions"><a class="primary-action" href="../Shop/shop-dashboard.html">Open Shop</a><a href="../Mobile/MobileDashboard.html">Open Mobile Service</a></div></section>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../../js/supabase-client.js"></script><script src="../../js/auth.js"></script><script src="../../js/development-dashboard.js?v=20261015-milestone"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../../js/supabase-client.js"></script><script src="../../js/auth.js"></script><script src="../../js/development-dashboard.js?v=pilot-feedback-1"></script>
+    <script src="../../js/platform-feedback.js?v=1"></script>
 </body>
 </html>

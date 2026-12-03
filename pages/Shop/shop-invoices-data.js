@@ -41,8 +41,23 @@
         if(identity){value.shop_id=ctx.shopId;value.created_by=ctx.user.id;}
         return value;
     }
-    async function list(){const ctx=await context();const result=await client.from("shop_invoices").select("*").eq("shop_id",ctx.shopId).order("invoice_number",{ascending:false});if(result.error)throw result.error;return(result.data||[]).map(model);}
-    async function get(identifier){return(await list()).find(x=>x.id===String(identifier)||x.recordId===identifier||x.legacyLocalId===String(identifier))||null;}
+    async function list() {
+        const ctx=await context(),rows=[],size=500;
+        for(let offset=0;;offset+=size){
+            const result=await client.from("shop_invoices").select("*").eq("shop_id",ctx.shopId).order("invoice_number",{ascending:false}).order("id").range(offset,offset+size-1);
+            if(result.error)throw result.error;rows.push(...(result.data||[]));
+            if((result.data||[]).length<size)return rows.map(model);
+        }
+    }
+    async function get(identifier) {
+        if(identifier==null||identifier==='')return null;
+        const ctx=await context(),value=String(identifier);
+        const field=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)?'id':/^\d+$/.test(value)?'invoice_number':'legacy_local_id';
+        const read=key=>client.from("shop_invoices").select("*").eq("shop_id",ctx.shopId).eq(key,value).maybeSingle();
+        let result=await read(field);if(result.error)throw result.error;
+        if(!result.data&&field==='invoice_number')result=await read('legacy_local_id');if(result.error)throw result.error;
+        return result.data?model(result.data):null;
+    }
     async function create(invoice){const ctx=await context();const result=await client.from("shop_invoices").insert(row(invoice,ctx,true)).select("*").single();if(result.error)throw result.error;return model(result.data);}
     async function update(invoice){const ctx=await context();const result=await client.from("shop_invoices").update(row(invoice,ctx,false)).eq("id",invoice.recordId).eq("shop_id",ctx.shopId).select("*").single();if(result.error)throw result.error;return model(result.data);}
     async function migrateBrowserInvoices(){

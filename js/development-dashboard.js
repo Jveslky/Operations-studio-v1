@@ -165,8 +165,8 @@
 
         byId("backlog-list").innerHTML = project.backlog.map((item) => `<li><div><strong>${item.title}</strong><small>${item.detail}</small></div><span class="status-chip ${item.state}">${labelForState(item.state)}</span></li>`).join("");
         byId("activity-list").innerHTML = project.activity.map((item) => `<div class="activity-item"><strong>${item.title}</strong><span>${item.detail}</span></div>`).join("");
-        byId("current-focus").textContent = "Shop guided Btest preparation";
-        byId("focus-detail").textContent = "Test workflow and visual QA complete · recovery gates remain open";
+        byId("current-focus").textContent = "Shop pilot release preparation";
+        byId("focus-detail").textContent = "Mobile accepted · Stripe deferred · release/security checks remain open";
         byId("next-move-title").textContent = project.nextMove.title;
         byId("next-move-module").textContent = project.nextMove.module;
         byId("next-move-task").textContent = project.nextMove.task;

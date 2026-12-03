@@ -435,6 +435,17 @@ function renderInvoiceActivity(invoices) {
    INITIAL LOAD
 ========================= */
 
+async function listDashboardBills(shopId) {
+    const rows = [], size = 500;
+    for (let offset = 0; ; offset += size) {
+        const result = await window.trackRightSupabase.from("shop_accounts_payable")
+            .select("id,total,status").eq("shop_id", shopId).order("id").range(offset, offset + size - 1);
+        if (result.error) throw result.error;
+        rows.push(...(result.data || []));
+        if ((result.data || []).length < size) return { data: rows, error: null };
+    }
+}
+
 async function renderShopDashboard() {
     try {
         const context = await window.trackRightAuthReady;
@@ -453,10 +464,7 @@ async function renderShopDashboard() {
             window.trackRightRepairOrders.list(),
             window.trackRightInvoices.list(),
             canViewFinancialSnapshot
-                ? window.trackRightSupabase
-                    .from("shop_accounts_payable")
-                    .select("total,status")
-                    .eq("shop_id", context.shopId)
+                ? listDashboardBills(context.shopId)
                 : Promise.resolve({ data: [], error: null })
         ]);
 

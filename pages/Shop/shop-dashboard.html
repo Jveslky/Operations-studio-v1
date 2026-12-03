@@ -263,7 +263,8 @@
                 <article class="shop-update-panel"><h3>Help shape Long Shift</h3><p class="shop-updates-help">Report a problem, suggest an improvement, or tell us what slowed you down.</p>
                     <form id="shop-feedback-form">
                         <label>Feedback type<select name="kind"><option value="easier">Would be easier if…</option><option value="usability">Usability issue</option><option value="bug">Something isn’t working</option><option value="idea">Idea or suggestion</option><option value="general">General feedback</option></select></label>
-                        <label>Page or feature (optional)<input name="page" maxlength="200" placeholder="For example, Receiving"></label>
+                        <label>Severity<select name="severity"><option value="low">Low — small improvement</option><option value="normal" selected>Normal — inconvenient</option><option value="high">High — work is difficult</option><option value="urgent">Urgent — work blocked or data at risk</option></select></label>
+                        <label>Page or feature<select name="page"><option value="dashboard">Dashboard</option><option value="schedule">Schedule</option><option value="customers">Customers</option><option value="repair_orders">Repair orders</option><option value="invoices">Invoices</option><option value="inventory">Parts / inventory</option><option value="receiving">Receiving</option><option value="prebuilt_jobs">Prebuilt jobs</option><option value="net_accounts">NET accounts</option><option value="accounts_payable">Accounts payable</option><option value="settings">Settings</option><option value="other">Other</option></select></label>
                         <label>Your feedback<textarea name="message" required minlength="10" maxlength="4000" rows="4" placeholder="What happened, and what would make it better?"></textarea></label>
                         <p class="shop-updates-help">Saved with your shop and account. Please leave out passwords and payment details.</p>
                         <button type="submit">Submit feedback</button> <button type="button" id="shop-feedback-inbox" hidden>View feedback</button><p id="shop-feedback-status" role="status" aria-live="polite"></p>
@@ -283,7 +284,7 @@
     <script src="./shop-invoices-data.js"></script>
     <script src="./shop-workflow.js"></script>
     <script src="./shop-dashboard.js"></script>
-    <script src="./shop-dashboard-feedback.js?v=2"></script>
+    <script src="./shop-dashboard-feedback.js?v=3"></script>
     <script src="./shop-owner-metrics.js?v=7"></script>
 
 </body>

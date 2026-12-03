@@ -123,26 +123,22 @@
     }
 
     async function list() {
-        const authContext = await context();
-        const { data, error } = await client
-            .from("shop_repair_orders")
-            .select("*")
-            .eq("shop_id", authContext.shopId)
-            .order("ro_number", { ascending: false });
-
-        if (error) throw error;
-        return (data || []).map(toModel);
+        const ctx=await context(),rows=[],size=500;
+        for(let offset=0;;offset+=size){
+            const result=await client.from("shop_repair_orders").select("*").eq("shop_id",ctx.shopId).order("ro_number",{ascending:false}).order("id").range(offset,offset+size-1);
+            if(result.error)throw result.error;rows.push(...(result.data||[]));
+            if((result.data||[]).length<size)return rows.map(toModel);
+        }
     }
-
     async function get(identifier) {
-        const orders = await list();
-        return orders.find(function (order) {
-            return order.recordId === identifier ||
-                order.id === String(identifier) ||
-                order.legacyLocalId === String(identifier);
-        }) || null;
+        if(identifier==null||identifier==='')return null;
+        const ctx=await context(),value=String(identifier);
+        const field=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)?'id':/^\d+$/.test(value)?'ro_number':'legacy_local_id';
+        const read=key=>client.from("shop_repair_orders").select("*").eq("shop_id",ctx.shopId).eq(key,value).maybeSingle();
+        let result=await read(field);if(result.error)throw result.error;
+        if(!result.data&&field==='ro_number')result=await read('legacy_local_id');if(result.error)throw result.error;
+        return result.data?toModel(result.data):null;
     }
-
     async function create(order) {
         const authContext = await context();
         const row = toRow(order, authContext, true);

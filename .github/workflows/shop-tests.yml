@@ -1,0 +1,35 @@
+name: Shop regression checks
+on:
+  push:
+    paths:
+      - 'pages/**'
+      - 'js/**'
+      - 'supabase/**'
+      - 'tests/**'
+      - '.github/workflows/shop-tests.yml'
+  pull_request:
+    paths:
+      - 'pages/**'
+      - 'js/**'
+      - 'supabase/**'
+      - 'tests/**'
+      - '.github/workflows/shop-tests.yml'
+permissions:
+  contents: read
+concurrency:
+  group: shop-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - run: python3 scripts/check-secrets.py
+      - run: npm ci --prefix tests
+      - run: npm test --prefix tests

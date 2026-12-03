@@ -623,7 +623,7 @@ sendInvoiceButton.addEventListener(
 
         confirmInvoiceSentButton.hidden = !isDraft;
         document.getElementById("send-invoice-help").textContent = isDraft
-            ? "Email and text open your messaging app. Attach the invoice if needed, send it there, then mark it sent here."
+            ? "Send using your email or text app, or another method. Then select “Confirm invoice sent” to update its status. This records your confirmation; it does not verify delivery."
             : "Review the message, then open your email or text app to send it.";
 
         invoiceShareVersion += 1;
@@ -708,7 +708,7 @@ textInvoiceButton.addEventListener(
 );
 
 confirmInvoiceSentButton.addEventListener("click", async function () {
-    if (!currentInvoice || currentInvoice.status === "Paid") return;
+    if (!currentInvoice || currentInvoice.status !== "Draft") return;
     this.disabled = true;
     try {
         await updateCurrentInvoiceStatus("Sent");
