@@ -1,0 +1,10 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+const source=fs.readFileSync(new URL('../pages/Shop/repair-orders.js',import.meta.url),'utf8');
+const start=source.indexOf('function renderMobileStages('),end=source.indexOf('\nfunction renderRepairOrders()',start);
+const lanes=Array.from({length:4},()=>({parentElement:{dataset:{}}}));const pages=new Map();const wrapper={children:[],replaceChildren(){this.children=[]},append(e){this.children.push(e)}};
+const context={roMobileLanes:lanes,roMobileStage:2,roMobileNames:['Intake','In progress / waiting','Ready for payment','Pickup / completed'],roStageSelect:{options:Array.from({length:4},()=>({}))},roMobilePages:wrapper,roLanePages:pages,renderRepairOrders(){context.renders++},renders:0,document:{createElement:tag=>({tag})}};
+vm.createContext(context);vm.runInContext(source.slice(start,end),context);
+const orders=new Map(lanes.map((lane,i)=>[lane,Array(i===2?24:i)]));context.renderMobileStages(orders,10);
+assert.deepEqual(lanes.map(l=>l.parentElement.dataset.mobileActive),['false','false','true','false']);assert.equal(wrapper.children[1].textContent,'1–10 of 24');assert.equal(wrapper.children[0].disabled,true);assert.equal(wrapper.children[2].disabled,false);wrapper.children[2].onclick();assert.equal(pages.get(lanes[2]),1);assert.equal(context.renders,1);
+context.renderMobileStages(orders,10);assert.equal(wrapper.children[1].textContent,'11–20 of 24');pages.set(lanes[2],9);context.renderMobileStages(orders,10);assert.equal(wrapper.children[1].textContent,'21–24 of 24');assert.equal(wrapper.children[2].disabled,true);
+console.log('Mobile RO stages: one active lane, matching counts, shared paging and bounds passed.');

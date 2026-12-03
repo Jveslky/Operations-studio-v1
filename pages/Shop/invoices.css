@@ -713,3 +713,10 @@ body {
     .invoice-card-actions:empty { display: none; }
     .invoice-card-actions button { white-space: nowrap; }
 }
+
+/* Flex bases are widths on desktop, but become enormous heights in a column. */
+@media(max-width:900px){
+ .invoice-toolbar,.invoice-filters{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;}
+ .invoice-toolbar input,.invoice-toolbar select,.invoice-filters input,.invoice-filters select,
+ #invoice-search-input,#invoice-status-filter{flex:none;width:100%;min-width:0;height:44px;min-height:44px;max-height:44px;box-sizing:border-box;margin:0;}
+}

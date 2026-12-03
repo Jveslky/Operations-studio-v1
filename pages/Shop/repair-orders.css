@@ -1361,3 +1361,21 @@ textarea.new-ro-input {
     font: inherit;
 }
 .ro-lane-pager button:disabled { opacity: .55; }
+
+.ro-mobile-navigation{display:none;}
+@media(max-width:760px),(pointer:coarse) and (max-width:1100px){
+ .repair-order-board{grid-template-columns:minmax(0,1fr);}
+ .repair-order-board>.repair-order-section[data-mobile-active="false"]{display:none;}
+ .ro-mobile-navigation{display:grid;position:sticky;top:0;z-index:20;gap:10px;margin:12px 0 16px;padding:12px;border:1px solid #a6bec2;border-radius:8px;background:#e5eef2;}
+ .ro-mobile-navigation label{display:grid;gap:6px;font-weight:700;font-size:14px;}
+ .ro-mobile-navigation select{width:100%;min-width:0;min-height:44px;padding:10px;font:inherit;background:#fff;border:1px solid #9cb5ba;border-radius:6px;}
+ .ro-mobile-pages{display:flex;justify-content:space-between;align-items:center;gap:8px;}
+ .ro-mobile-pages button{min-height:44px;padding:8px 12px;border:1px solid #9cb5ba;border-radius:6px;background:#fff;color:#27313b;font:inherit;}
+ .ro-mobile-pages button:disabled{opacity:.45;}
+ .ro-mobile-pages span{font-size:13px;text-align:center;}
+ .repair-order-card{padding:14px;gap:8px;}
+ .ro-card-heading{flex-wrap:nowrap;align-items:start;}
+ .ro-card-heading h3{font-size:17px;}
+ .ro-card-meta{overflow-wrap:anywhere;}
+ .ro-lane-pager button{min-height:44px;}
+}

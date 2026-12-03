@@ -1,0 +1,12 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';import {PGlite} from '@electric-sql/pglite';
+const db=new PGlite();const a='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',b='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',u='11111111-1111-1111-1111-111111111111',v='22222222-2222-2222-2222-222222222222';
+await db.exec(`create role authenticated;create role anon;create schema auth;create table auth.users(id uuid primary key);insert into auth.users values('${u}'),('${v}');create table shops(id uuid primary key);insert into shops values('${a}'),('${b}');create table memberships(shop_id uuid,user_id uuid,role text);insert into memberships values('${a}','${u}','owner'),('${b}','${v}','owner');create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;create function has_shop_role(s uuid,roles text[]) returns boolean language sql stable security definer as $$select exists(select 1 from memberships where shop_id=s and user_id=auth.uid() and role=any(roles))$$;grant usage on schema public,auth to authenticated;`);
+await db.exec(fs.readFileSync(new URL('../supabase/shop-product-feedback.sql',import.meta.url),'utf8'));
+await db.exec(`select set_config('test.actor','${u}',false);set role authenticated;`);
+const insert=(shop=a,actor=u,message='Customer balances wrap on my phone')=>db.query('insert into shop_product_feedback(shop_id,submitted_by,kind,message) values($1,$2,$3,$4)',[shop,actor,'usability',message]);
+await insert();assert.equal((await db.query('select * from shop_product_feedback')).rows.length,1);
+await assert.rejects(insert(b),/row-level security/);await assert.rejects(insert(a,v),/row-level security/);await assert.rejects(insert(a,u,'short'),/check constraint/);
+await assert.rejects(db.exec(`insert into shop_product_feedback(shop_id,submitted_by,kind,message,status) values('${a}','${u}','bug','Cannot set internal status','resolved')`),/permission denied/);
+await db.exec(`reset role;select set_config('test.actor','${v}',false);set role authenticated;`);assert.equal((await db.query('select * from shop_product_feedback')).rows.length,0);
+await assert.rejects(db.exec('delete from shop_product_feedback'),/permission denied/);await db.exec('reset role;set role anon');await assert.rejects(db.exec('select * from shop_product_feedback'),/permission denied/);
+await db.close();console.log('Product feedback: save, shop/actor isolation, validation, protected status, no deletion and anonymous denial passed.');

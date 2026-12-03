@@ -1032,3 +1032,11 @@ button.customer-summary-card:focus-visible { outline: 2px solid #347f8c; outline
 @media (max-width: 650px) {
     .billing-group { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Keep financial facts in readable rows on phone-width customer cards. */
+@media(max-width:700px){
+ .customer-desk-row .customer-desk-metrics{display:grid!important;grid-template-columns:minmax(0,1fr);gap:7px;text-align:left;}
+ .customer-desk-metrics>span,.customer-desk-metrics>strong{min-width:0;overflow-wrap:normal;word-break:normal;}
+ .customer-desk-metrics>strong,.customer-desk-metrics>.customer-overdue{font-variant-numeric:tabular-nums;}
+ .customer-desk-row{box-sizing:border-box;}
+}

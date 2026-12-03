@@ -371,6 +371,32 @@ const roSortOptions = {
     customer: (a, b) => roSortCollator.compare(a.customer || "", b.customer || "") || compareOrderNumber(a, b)
 };
 
+// A phone shows one workflow stage at a time; desktop retains the existing board.
+const roMobileQuery=window.matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1100px)');
+const roMobileLanes=[attentionOrders,inProgressOrders,paymentOrders,completeOrders];
+const roMobileNames=['Intake','In progress / waiting','Ready for payment','Pickup / completed'];
+const roInitialScope=new URLSearchParams(window.location.search).get('scope');
+let roMobileStage=roInitialScope==='approval'?1:roInitialScope==='pickup'?2:0;
+const roMobileNavigation=document.createElement('nav');roMobileNavigation.className='ro-mobile-navigation';roMobileNavigation.setAttribute('aria-label','Mobile repair order stages');
+const roStageLabel=document.createElement('label');roStageLabel.textContent='Workflow stage';
+const roStageSelect=document.createElement('select');roStageLabel.append(roStageSelect);roMobileNavigation.append(roStageLabel);
+roMobileNames.forEach((name,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=name;roStageSelect.append(option);});roStageSelect.value=String(roMobileStage);
+const roMobilePages=document.createElement('div');roMobilePages.className='ro-mobile-pages';roMobileNavigation.append(roMobilePages);
+document.querySelector('.repair-order-board').before(roMobileNavigation);
+roStageSelect.onchange=()=>{roMobileStage=Number(roStageSelect.value);renderRepairOrders();};
+roMobileQuery.addEventListener('change',()=>renderRepairOrders());
+if(roMobileQuery.matches&&roPageSize?.value==='25')roPageSize.value='10';
+function renderMobileStages(ordersByLane,pageSize){
+ roMobileLanes.forEach((lane,i)=>{lane.parentElement.dataset.mobileActive=String(i===roMobileStage);roStageSelect.options[i].textContent=roMobileNames[i]+' ('+ordersByLane.get(lane).length+')';});
+ const lane=roMobileLanes[roMobileStage],count=ordersByLane.get(lane).length,last=Math.max(0,Math.ceil(count/pageSize)-1),page=Math.min(roLanePages.get(lane)||0,last);
+ roMobilePages.replaceChildren();
+ for(const [step,label] of [[-1,'Previous'],[0,count?`${page*pageSize+1}–${Math.min((page+1)*pageSize,count)} of ${count}`:'No matching ROs'],[1,'Next']]){
+  const item=document.createElement(step?'button':'span');item.textContent=label;
+  if(step){item.type='button';item.disabled=page+step<0||page+step>last;item.onclick=()=>{roLanePages.set(lane,page+step);renderRepairOrders();};}
+  roMobilePages.append(item);
+ }
+}
+
 function renderRepairOrders() {
     const query = roListSearch?.value.trim().toLowerCase().replace(/^(?:ro\s*)?#\s*/, "");
     const ordersByLane = new Map([attentionOrders, inProgressOrders, paymentOrders, completeOrders].map(lane => [lane, []]));
@@ -399,6 +425,7 @@ function renderRepairOrders() {
         ordersByLane.get(destinationSection).push(order);
     });
 
+    renderMobileStages(ordersByLane,pageSize);
     for (const [lane, orders] of ordersByLane) {
         const total = orders.length;
         const lastPage = Math.max(0, Math.ceil(total / pageSize) - 1);
