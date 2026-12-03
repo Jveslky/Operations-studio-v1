@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const origin = 'https://test-shop-combined.long-shift-test.pages.dev';
 const checkoutId = '11111111-1111-1111-1111-111111111111';
 const env = {
     SHOP_PAYMENT_ORIGIN: origin,
-    STRIPE_TEST_SECRET_KEY: 'sk_test_fixture',
+    STRIPE_TEST_SECRET_KEY: process.argv.includes('--live-key-check') ? 'sk_live_fixture' : 'sk_test_fixture',
     STRIPE_TEST_WEBHOOK_SECRET: 'whsec_fixture',
     SUPABASE_URL: 'https://test.example',
     SUPABASE_ANON_KEY: 'anon-fixture',
@@ -34,6 +36,7 @@ const createCheckout = () => new Request(origin, {
     method: 'POST', headers: { Origin: origin, Authorization: 'Bearer office-session' },
     body: JSON.stringify({ invoiceId: checkoutId, amount: 1 })
 });
+if(process.argv.includes('--live-key-check')) { assert.equal((await handler(createCheckout())).status,503); process.exit(0); }
 assert.equal((await handler(createCheckout())).status, 200);
 assert.equal(calls[0].options.headers.Authorization, 'Bearer office-session');
 assert.equal(calls[1].options.headers['Stripe-Account'], 'acct_test');
@@ -68,3 +71,17 @@ assert.deepEqual(JSON.parse(calls[2].options.body), {
     p_payment: 'pi_test', p_amount: 150, p_currency: 'usd'
 });
 console.log('Stripe sandbox: authenticated reservation, server amount, connected account, signed paid event, tamper and live-event guards passed.');
+
+// Audit the boundaries without contacting Stripe or moving funds.
+const before = calls.length;
+for (const payload of [
+    {...event, type:'payment_intent.payment_failed'},
+    {...event, type:'charge.refunded'},
+    {...event, type:'charge.dispute.created'},
+    {...event, data:{object:{...event.data.object,payment_status:'unpaid'}}}
+]) assert.equal((await handler(webhook(payload))).status,200);
+assert.equal(calls.length,before,'Unsupported/unpaid events do not create ledger entries');
+assert.equal((await handler(new Request(origin,{method:'POST',headers:{Origin:'https://untrusted.example',Authorization:'Bearer office-session'},body:JSON.stringify({invoiceId:checkoutId})}))).status,403);
+const liveKeyCheck=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--live-key-check'],{encoding:'utf8'});
+assert.equal(liveKeyCheck.status,0,liveKeyCheck.stderr);
+console.log('Audit boundaries: unpaid/failure/refund/dispute events are acknowledged without reconciliation; foreign origin and live checkout key rejected. Refund/dispute lifecycle is absent, not passed.');
