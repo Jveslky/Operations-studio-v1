@@ -25,3 +25,14 @@ form.addEventListener('submit',async event=>{
  finally{busy=false;Array.from(form.elements).forEach(control=>control.disabled=false);}
 });
 })();
+
+(async function(){
+const ctx=await window.trackRightAuthReady,button=document.getElementById('shop-feedback-inbox');if(!button||!ctx||(!ctx.platformRole&&!['owner','admin'].includes(ctx.role)))return;button.hidden=false;
+const dialog=document.createElement('dialog');dialog.className='feedback-inbox';dialog.setAttribute('aria-label','Feedback inbox');document.body.append(dialog);let page=0;
+async function render(){dialog.replaceChildren();const heading=document.createElement('h2');heading.textContent=ctx.platformRole?'Feedback inbox · all shops':'Feedback inbox · this shop';const close=document.createElement('button');close.textContent='Close';close.onclick=()=>dialog.close();dialog.append(heading,close);const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Loading feedback…';dialog.append(status);
+let query=window.trackRightSupabase.from('shop_product_feedback').select('id,shop_id,kind,page,message,status,created_at').order('created_at',{ascending:false}).order('id').range(page*20,page*20+20);if(!ctx.platformRole)query=query.eq('shop_id',ctx.shopId);
+const result=await query;if(result.error){status.textContent='Could not load feedback: '+result.error.message;return;}status.textContent=result.data.length?'Saved submissions · newest first':'No feedback submitted yet.';
+for(const entry of result.data.slice(0,20)){const row=document.createElement('article'),meta=document.createElement('small'),body=document.createElement('p');meta.textContent=new Date(entry.created_at).toLocaleString()+' · '+({easier:'Would be easier if…',usability:'Usability issue',bug:'Bug',idea:'Idea',general:'General'}[entry.kind]||entry.kind)+' · '+entry.status+' · '+entry.id.slice(0,8)+(ctx.platformRole?' · Shop '+entry.shop_id.slice(0,8):'')+(entry.page?' · '+entry.page:'');body.textContent=entry.message;row.append(meta,body);dialog.append(row);}
+for(const [label,step,disabled]of [['Previous',-1,page===0],['Next',1,result.data.length<=20]]){const b=document.createElement('button');b.textContent=label;b.disabled=disabled;b.onclick=()=>{page+=step;render();};dialog.append(b);}}
+button.onclick=()=>{page=0;dialog.showModal();render();};
+})();

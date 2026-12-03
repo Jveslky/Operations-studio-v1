@@ -46,6 +46,8 @@ if (!repairOrder) {
         </section>
     `;
 } else {
+    window.shopRoQuickContext={get order(){return repairOrder;},context:billingContext,onSaved(saved){repairOrder.customer=saved.customer_name;repairOrder.unit=saved.unit_name;repairOrder.updatedAt=saved.updated_at;document.getElementById('customer-name').textContent=repairOrder.customer;document.getElementById('unit-name').textContent=repairOrder.unit;}};
+    document.dispatchEvent(new Event('shop-ro-ready'));
     const saveButton =
         document.querySelector("#save-button");
 
