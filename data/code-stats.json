@@ -1,11 +1,11 @@
 {
-  "total": 62563,
-  "files": 373,
-  "application": 49996,
-  "database": 8402,
+  "total": 62664,
+  "files": 375,
+  "application": 50062,
+  "database": 8437,
   "tests": 4165,
   "modules": {
-    "Shop": 27590,
+    "Shop": 27656,
     "Mobile": 9364,
     "PersonalFleet": 6689,
     "CommercialFleet": 495,
@@ -13,6 +13,6 @@
     "Shared": 5387
   },
   "branch": "test/pilot-offline-candidate",
-  "updated_at": "2026-12-03T01:34:48.730794+00:00",
-  "commit": "a45ae76e3ccd8f48462b2609c04a058325a7d037"
+  "updated_at": "2026-12-03T01:54:42.692307+00:00",
+  "commit": "a7878a139ed3ea9a6e7c1ae68ca09918dc7fdcd2"
 }
